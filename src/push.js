@@ -21,9 +21,10 @@ export async function subscription() {
 
 // Asks the phone for permission and returns what the script needs to reach it.
 export async function turnOn(pushKey) {
+  // asked first, straight from the tap: an iPhone refuses the question if anything else happens in between
+  if ((await Notification.requestPermission()) !== 'granted') throw new Error('denied')
   await worker()
   const reg = await navigator.serviceWorker.ready
-  if ((await Notification.requestPermission()) !== 'granted') throw new Error('denied')
   const old = await reg.pushManager.getSubscription()
   const sub = old || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(pushKey) })
   return sub.toJSON()
