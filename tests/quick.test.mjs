@@ -1,6 +1,12 @@
 // The one-line box, checked against the 38 lines in week/phrases.md and what each one meant.
 import assert from 'node:assert/strict'
-import { key, parse } from '../src/lib/quick.js'
+import { key, parse as rules } from '../src/lib/quick.js'
+import { parse as model } from '../src/lib/understand.js'
+import { practice, score, sealed } from '../model/lines.mjs'
+
+// `node tests/quick.test.mjs rules` checks the older rules alone; without it, what the app really uses: the model, with the rules behind it
+const alone = process.argv[2] === 'rules'
+const parse = alone ? rules : model
 
 const people = [{ name: 'Mhmd', aka: [] }, { name: 'Rimo', aka: ['Rim'] }]
 const places = [{ name: 'Hayat Doner' }, { name: 'Coffee Van', aka: ['cv'] }, { name: 'Qahwa House' }]
@@ -158,9 +164,28 @@ assert.equal(key('khayata'), key('khayyata'))
 assert.equal(key('Sobheyye'), key('sobheye'))
 assert.notEqual(key('gym'), key('game'))
 
+// a day tapped in the calendar is used when the line names none
+assert.equal(read('gym at 6').bare, true)
+assert.equal(read('gym friday at 6').bare, false)
+
 // nothing useful typed
 assert.equal(read('').kind, 'empty')
 assert.equal(read('add').kind, 'todo')
 assert.equal(read('   ').kind, 'empty')
 
 console.log(`one-line box: all ${lines.length} dated lines read as they were meant, and the other 4 handled as written above`)
+
+// new wording the model never saw in training. The rules alone get about 4 in 10 of these.
+if (!alone) {
+  const all = [...practice, ...sealed], ok = score(all, parse, true)
+  assert.ok(ok >= all.length - 2, `only ${ok} of ${all.length} new lines read right`)
+  // a word you typed is never lost, and a list isn't two events
+  const title = (line) => { const r = read(line); assert.equal(r.items.length, 1, line); return `${r.items[0].title} ${r.items[0].place}`.trim() }
+  assert.equal(title('lunch at swiss butter friday 2'), 'Lunch Swiss butter')
+  assert.equal(title('zorblatt quxley friday 8'), 'Zorblatt quxley')
+  assert.equal(title('bring rimo flowers friday 5'), 'Bring rimo flowers')
+  assert.equal(title('change the tires friday 5'), 'Change the tires')
+  assert.equal(title('buy milk, eggs and bread tomorrow at 6'), 'Buy milk, eggs and bread')
+  assert.equal(read('change the tires friday 5').change, false)
+  console.log(`one-line box: ${ok} of ${all.length} new lines read right`)
+}

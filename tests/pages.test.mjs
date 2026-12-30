@@ -53,10 +53,10 @@ await run(site, {
     await type(one, 'dinner at test cafe tomorrow 8 pm with rimo', '')
     await visible(one, 'Tomorrow · 8:00 PM'); await shot(one, 'quick')
     await button(one, 'Add').tap()
-    await until('it is in the sheet', () => row('Dinner at test cafe'))
-    assert.deepEqual([row('Dinner at test cafe').who, row('Dinner at test cafe').start], ['Together', '20:00'])
+    await until('it is in the sheet', () => row('Dinner'))
+    assert.deepEqual([row('Dinner').who, row('Dinner').start, row('Dinner').place], ['Together', '20:00', 'Test cafe'])
   },
-  'the other phone sees it': async () => { await two.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await visible(two, 'Dinner at test cafe'); await shot(two, 'agenda-other') },
+  'the other phone sees it': async () => { await two.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await visible(two, 'Dinner'); await shot(two, 'agenda-other') },
   'change it from the box': async () => {
     await type(one, 'gym tomorrow at 6'); await until('gym is in', () => row('Gym'))
     await type(one, 'move gym to tomorrow at 7', '')
@@ -118,9 +118,9 @@ await run(site, {
     await one.getByText('Did you go to').waitFor({ state: 'detached' })
   },
   'an event at a known place': async () => {
-    await one.getByText('Dinner at test cafe').filter({ visible: true }).first().tap(); await button(one, 'Change it').tap()
-    await one.getByLabel('Place', { exact: true }).fill('Test Cafe'); await button(one, 'Save').tap(); await until('place saved', () => row('Dinner at test cafe').place)
-    await one.getByText('Dinner at test cafe').filter({ visible: true }).first().tap()
+    await one.getByText('Dinner').filter({ visible: true }).first().tap(); await button(one, 'Change it').tap()
+    await one.getByLabel('Place', { exact: true }).fill('Test Cafe'); await button(one, 'Save').tap(); await until('place saved', () => row('Dinner').place === 'Test Cafe')
+    await one.getByText('Dinner').filter({ visible: true }).first().tap()
     await visible(one, 'You usually spend about $22 here. $78 is left for Dinner this month.'); await shot(one, 'event')
     assert.equal(await one.getByRole('link', { name: 'Map' }).getAttribute('href'), 'https://maps.example/x'); await one.goBack()
   },

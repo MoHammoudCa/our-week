@@ -1,5 +1,6 @@
 // Reads one typed line, like "dinner fri 8 with rimo", into an event.
 // Plain rules, no AI. They come from lines the two of you really typed: see tests/quick.test.mjs.
+// Since the trained model was added (understand.js), these rules step in only when it isn't sure. The date sums here are used by both.
 
 const pad = (n) => String(n).padStart(2, '0')
 export const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
@@ -33,7 +34,7 @@ const CAPS = /\b(aub|id|db|ml|cpp)\b/gi
 export const key = (title) => String(title).toLowerCase().split(/[^a-z0-9\u0600-\u06ff]+/)
   .map((w) => w.replace(/(.)\1+/g, '$1').replace(/(?:eh|e|a)$/, '')).filter(Boolean).join(' ')
 
-function tidy(text) {
+export function tidy(text) {
   let t = text.replace(/\s+/g, ' ').trim(), before
   do {
     before = t
@@ -41,7 +42,7 @@ function tidy(text) {
   } while (t !== before)
   return t
 }
-const nice = (title) => (title ? title[0].toUpperCase() + title.slice(1) : '').replace(CAPS, (w) => w.toUpperCase())
+export const nice = (title) => (title ? title[0].toUpperCase() + title.slice(1) : '').replace(CAPS, (w) => w.toUpperCase())
 
 // pulls the day, the time and the rest out of one piece of the line
 function read(orig, places) {
@@ -161,7 +162,7 @@ function clock(t, title, learned) {
   return { min: min + (pm ? 720 : 0), how: 'guess' }
 }
 
-function build(f, prev, o) {
+export function build(f, prev, o) {
   const today = at(o.now), nowMin = o.now.getHours() * 60 + o.now.getMinutes()
   const title = f.title || f.place || (prev ? prev.title : '')
   const words = title.toLowerCase()
@@ -209,6 +210,10 @@ function build(f, prev, o) {
     const y = f.date.y || today.getFullYear()
     date = new Date(y, f.date.m, f.date.d, 12)
     if (!f.date.y && date < today) date = new Date(y + 1, f.date.m, f.date.d, 12)
+    if (f.dateEnd) {
+      endDate = new Date(date.getFullYear(), f.dateEnd.m, f.dateEnd.d, 12)
+      if (endDate < date) endDate.setFullYear(endDate.getFullYear() + 1)
+    }
   } else if (f.rel != null) date = at(today, f.rel)
   else if (f.wd != null && f.next) {
     // "next friday" is the Friday of next week, counting weeks from Monday
@@ -217,6 +222,7 @@ function build(f, prev, o) {
   } else if (f.wd != null) {
     const gap = (f.wd - today.getDay() + 7) % 7
     date = at(today, gap === 0 && gone ? 7 : gap)
+    if (f.wdEnd != null) endDate = at(date, (f.wdEnd - f.wd + 7) % 7)
   } else if (f.dom) {
     date = dayOfMonth(f.dom)
     if (f.domEnd) endDate = at(date, f.domEnd - f.dom)
@@ -244,6 +250,9 @@ function build(f, prev, o) {
     ampm: start == null ? '' : how,
   }
 }
+
+// no day was typed, so the day is only a guess: a day tapped in the calendar wins over it
+export const dayless = (f) => !(f.date || f.rel != null || f.wd != null || f.dom || f.repeat)
 
 /**
  * line: what was typed. Options: now, me (who is typing), people [{name, aka}], places [{name, aka}],
@@ -289,8 +298,8 @@ export function parse(line, { now = new Date(), me = '', people = [], places = [
     else { last.text += ' and ' + part; last.timed = last.timed || timed }
   })
 
-  const items = []
-  for (const g of groups) items.push(build(read(g.text, sorted), items[items.length - 1], { now, learned, who, together }))
+  const items = [], fields = groups.map((g) => read(g.text, sorted))
+  for (const f of fields) items.push(build(f, items[items.length - 1], { now, learned, who, together }))
   const until = (items.find((i) => i.until) || {}).until
   if (until) items.forEach((i) => { if (i.repeat && !i.until) i.until = until })
 
@@ -302,5 +311,6 @@ export function parse(line, { now = new Date(), me = '', people = [], places = [
     // "khayata and laundry" may be two things at the same time: offered, never assumed
     split: halves.length === 2 ? halves.map(nice) : null,
     change,
+    bare: fields.every(dayless),
   }
 }

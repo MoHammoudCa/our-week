@@ -5,7 +5,7 @@ import { addDays, blank, fallsOn } from '../src/lib/events.js'
 import { kindOf, nextDue, tickOff } from '../src/lib/keep.js'
 import { answer, answered, costAt, matchPlace, moneyFacts, nextPayment, toAsk, visitFor } from '../src/lib/linking.js'
 import { icsTexts, readIcs, stillToCome, writeIcs } from '../src/lib/ics.js'
-import { parse } from '../src/lib/quick.js'
+import { parse } from '../src/lib/understand.js'
 
 // ---- Don't forget
 const keep = (o) => blank('Mhmd', { title: 'x', ...o })

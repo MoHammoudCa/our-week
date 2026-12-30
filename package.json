@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "icons": "node scripts/make-icons.mjs",
-    "test": "node tests/push.test.mjs && node tests/script.test.mjs && node tests/quick.test.mjs && node tests/events.test.mjs && node tests/remind.test.mjs && node tests/extras.test.mjs",
+    "test": "node tests/push.test.mjs && node tests/script.test.mjs && node tests/quick.test.mjs rules && node tests/quick.test.mjs && node tests/events.test.mjs && node tests/remind.test.mjs && node tests/extras.test.mjs",
     "test:pages": "vite build && node tests/pages.test.mjs"
   },
   "dependencies": {

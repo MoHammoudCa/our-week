@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { parse } from './lib/quick.js'
+import { parse } from './lib/understand.js'
 import { blank, fromLine, today } from './lib/events.js'
 import { kindOf, KINDS } from './lib/keep.js'
 import { clock, dateWords, fromMinutes, minutes, repeatWords, when } from './lib/words.js'
