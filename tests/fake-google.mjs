@@ -6,21 +6,24 @@ import { createHash, createHmac, randomUUID } from 'node:crypto'
 export function fakeGoogle() {
   const props = new Map(), cache = new Map(), tabs = new Map(), log = [], sent = [], timers = []
   let reply = () => ({ code: 201, text: '' })
+  // a sheet starts with 1000 rows and refuses to write below them, as the real one does
   const sheet = (grid) => ({
-    getMaxRows: () => 1000, setFrozenRows() {}, getLastRow: () => grid.length,
+    getMaxRows: () => grid.max, setFrozenRows() {}, getLastRow: () => grid.length,
     deleteRow: (n) => grid.splice(n - 1, 1),
-    getRange: (row, col, rows, cols) => ({
+    insertRowsAfter: (_, n) => { grid.max += n },
+    getRange: (row, col, rows, cols) => (row + rows - 1 > grid.max ? (() => { throw new Error('outside the sheet') })() : {
       getValues: () => grid.slice(row - 1, row - 1 + rows).map((r) => r.slice(col - 1, col - 1 + cols)),
       setValues(v) { v.forEach((r, i) => { grid[row - 1 + i] = r.map((c) => String(c).replace(/^'/, '')) }); return this },
       setFontWeight() { return this }, setNumberFormat() { return this },
     }),
   })
+  const grid = () => Object.assign([], { max: 1000 })
   const bytes = (a) => Buffer.from(Int8Array.from(a).buffer)
   const world = {
     console: { log: (t) => log.push(t), error: (e) => log.push('error: ' + e) },
     SpreadsheetApp: { flush() {}, getActiveSpreadsheet: () => ({
       getSheetByName: (n) => (tabs.has(n) ? sheet(tabs.get(n)) : null),
-      insertSheet: (n) => { tabs.set(n, []); return sheet(tabs.get(n)) },
+      insertSheet: (n) => { tabs.set(n, grid()); return sheet(tabs.get(n)) },
     }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props.get(k) ?? null, setProperty: (k, v) => props.set(k, v), deleteProperty: (k) => props.delete(k) }) },
     CacheService: { getScriptCache: () => ({ get: (k) => cache.get(k) ?? null, put: (k, v) => cache.set(k, v) }) },

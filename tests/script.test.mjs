@@ -3,7 +3,7 @@ import { createECDH, createHmac, createDecipheriv, createPublicKey, randomBytes,
 import { fakeGoogle } from './fake-google.mjs'
 
 const g = fakeGoogle()
-const password = 'sahlab'
+const password = 'sahlab-with-cinnamon'
 const hello = (who, typed = password) => g.raw({ action: 'hello', who, password: typed })
 
 assert.equal(g.raw({ action: 'status' }).error, 'setup', 'no password yet: nothing opens')
@@ -118,7 +118,9 @@ assert.equal(g.rows('Devices').length, 0)
 for (let i = 0; i < 12; i++) hello('Rimo', 'guess' + i)
 assert.equal(hello('Rimo').error, 'wait')
 assert.ok(g.raw({ action: 'status', token: her.token }).ok)
-g.props.set('password', 'mghli!')
+g.props.set('password', 'mghli-bi-toum-2027')
 assert.equal(g.raw({ action: 'status', token: her.token }).error, 'signin', 'a new password signs every phone out')
+g.props.set('password', 'tooshort')
+assert.equal(g.raw({ action: 'hello', who: 'Rimo', password: 'tooshort' }).error, 'setup', 'a password under 12 characters opens nothing')
 assert.deepEqual(g.log.filter((l) => String(l).startsWith('error')), [], 'nothing went wrong on the way')
 console.log('script checks passed')

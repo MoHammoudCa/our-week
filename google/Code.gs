@@ -1,6 +1,6 @@
 /**
  * Our week: the script that lets the app read and write this spreadsheet and send notifications.
- * This is stage 1: signing in, remembering each phone, and sending a test notification on time.
+ * So far: signing in, keeping the events, remembering each phone, and sending a test notification on time.
  *
  * Set-up, once:
  *   1. In the spreadsheet: Extensions > Apps Script. Add two files, Code and Push, and paste
@@ -9,7 +9,7 @@
  *   3. Pick "setup" next to Run, and press Run. Allow it to use the spreadsheet, to contact other
  *      services (that is how a notification leaves) and to run at a set time.
  *   4. Project Settings (the gear) > Script Properties > Add script property.
- *      Property: password. Value: one password the two of you share, 6 characters or more. Save.
+ *      Property: password. Value: one password the two of you share, 12 characters or more. Save.
  *      After 10 wrong tries, signing in is paused until the next hour.
  *   5. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
  *   6. Copy the web app link into src/config.js.
@@ -20,10 +20,11 @@ const PEOPLE = ['Mhmd', 'Rimo']
 const SITE = 'https://mohammoudca.github.io/our-week/'   // push services want an address to reach the sender
 const ZONE = 'Asia/Beirut'
 
-const SHORTEST = 6
+const SHORTEST = 12
 const TRIES = 10   // wrong passwords allowed per hour
 
 const TABS = {
+  Events: ['Id', 'Title', 'Who', 'Date', 'EndDate', 'Start', 'End', 'Repeat', 'Days', 'Until', 'Skip', 'Place', 'Remind', 'Note', 'Done', 'By', 'Added', 'Changed', 'Deleted'],
   Devices: ['Id', 'Who', 'Label', 'Endpoint', 'Key', 'Secret', 'Added', 'LastOk', 'LastError'],
   Tests: ['Id', 'By', 'To', 'Due', 'Sent', 'Result', 'Arrived'],
 }
@@ -107,6 +108,7 @@ function doPost(e) {
     else if (req.action === 'hello') out = signIn_(req, password)
     else if (req.action === 'arrived') out = arrived_(req)   // sent by the phone when a test lands; it has no token to offer there
     else if (!who) out = { error: 'signin' }
+    else if (req.action === 'sync') out = sync_(who, req)
     else if (req.action === 'status') out = status_(who)
     else if (req.action === 'device') out = device_(who, req)
     else if (req.action === 'forget') out = forget_(who, req)
@@ -152,16 +154,91 @@ function text_(v, max) {
   return /^[=+\-@']/.test(s) ? "'" + s : s
 }
 
+// writes one row and says which line it went to
 function save_(name, o) {
   const sh = tab_(name), head = TABS[name]
   const row = head.map(function (h) { return text_(o[h], 2000) })
-  sh.getRange(o.line || sh.getLastRow() + 1, 1, 1, head.length).setValues([row])
+  const line = o.line || sh.getLastRow() + 1
+  if (line > sh.getMaxRows()) {
+    const from = sh.getMaxRows()
+    sh.insertRowsAfter(from, 500)
+    sh.getRange(from + 1, 1, 500, head.length).setNumberFormat('@')
+  }
+  sh.getRange(line, 1, 1, head.length).setValues([row])
+  return line
 }
 
 function locked_(work) {
   const lock = LockService.getScriptLock()
   lock.waitLock(25000)
   try { return work() } finally { SpreadsheetApp.flush(); lock.releaseLock() }
+}
+
+// ---------- events ----------
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/, TIME = /^([01]\d|2[0-3]):[0-5]\d$/
+function realDate_(s) {
+  if (!DATE.test(s)) return false
+  const d = new Date(s + 'T12:00:00Z')
+  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s
+}
+
+// What a phone sends is checked piece by piece, and anything that doesn't fit is refused whole.
+// An event with no date is something to do that has no day yet.
+function event_(o) {
+  const s = function (k, max) { return String(o[k] == null ? '' : o[k]).trim().slice(0, max) }
+  const e = {
+    Id: s('id', 41), Title: s('title', 120), Who: s('who', 20), Date: s('date', 11), EndDate: s('endDate', 11), Start: s('start', 6), End: s('end', 6),
+    Repeat: s('repeat', 10), Days: s('days', 14), Until: s('until', 11), Skip: s('skip', 1990), Place: s('place', 120), Remind: s('remind', 12),
+    Note: s('note', 1000), Done: s('done', 14),
+  }
+  const ok = /^[\w-]{8,40}$/.test(e.Id) && e.Title
+    && (PEOPLE.indexOf(e.Who) >= 0 || e.Who === 'Together')
+    && (e.Date ? realDate_(e.Date) : !e.EndDate && !e.Start && !e.Repeat)
+    && (!e.EndDate || (realDate_(e.EndDate) && e.EndDate > e.Date && !e.Start && !e.Repeat))
+    && (e.Start ? TIME.test(e.Start) && TIME.test(e.End) && e.End > e.Start : !e.End)
+    && ['', 'daily', 'weekly', 'monthly', 'yearly'].indexOf(e.Repeat) >= 0
+    && (!e.Days || (e.Repeat === 'weekly' && /^[0-6](,[0-6]){0,6}$/.test(e.Days)))
+    && (!e.Until || (e.Repeat && realDate_(e.Until) && e.Until >= e.Date))
+    && (!e.Skip || (e.Repeat && e.Skip.split(',').every(realDate_)))
+    && /^(\d{1,5}(,\d{1,5})?)?$/.test(e.Remind)
+    && /^\d{0,13}$/.test(e.Done)
+  return ok ? e : null
+}
+
+function shown_(r) {
+  return {
+    id: r.Id, title: r.Title, who: r.Who, date: r.Date, endDate: r.EndDate, start: r.Start, end: r.End, repeat: r.Repeat, days: r.Days, until: r.Until,
+    skip: r.Skip, place: r.Place, remind: r.Remind, note: r.Note, done: r.Done, by: r.By, added: Number(r.Added), changed: Number(r.Changed), deleted: Number(r.Deleted) || 0,
+  }
+}
+
+// A phone sends what it changed and gets back everything that changed since it last asked.
+// The last change to an event wins. A deleted event stays in the sheet as a marked row, so the other phone hears about it.
+function sync_(who, req) {
+  const ops = Array.isArray(req.ops) ? req.ops.slice(0, 200) : []
+  const since = Number(req.since) || 0
+  return locked_(function () {
+    const all = rows_('Events'), at = Date.now(), refused = []
+    ops.forEach(function (op) {
+      op = op || {}
+      const old = all.filter(function (r) { return r.Id === String(op.id) })[0]
+      if (op.del) {
+        if (old && !old.Deleted) { old.Deleted = String(at); old.Changed = String(at); save_('Events', old) }
+        return
+      }
+      const e = event_(op)
+      if (!e) { refused.push(String(op.id).slice(0, 40)); return }
+      e.By = old ? old.By : who
+      e.Added = old ? old.Added : String(at)
+      e.Changed = String(at)
+      e.Deleted = ''
+      e.line = old && old.line
+      e.line = save_('Events', e)
+      if (old) Object.assign(old, e); else all.push(e)
+    })
+    return { ok: true, who: who, at: at, refused: refused, events: all.filter(function (r) { return Number(r.Changed) > since }).map(shown_) }
+  })
 }
 
 // ---------- phones ----------

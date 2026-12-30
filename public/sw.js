@@ -5,6 +5,20 @@ const given = new URL(self.location).searchParams.get('api') || ''
 const api = given.startsWith('https://script.google.com/') ? given : ''
 
 self.addEventListener('install', () => self.skipWaiting())
+
+// The app's own files: fetched fresh when there is signal, and from the copy kept on the phone when there is none.
+// Nothing sent to the sheet is ever kept here.
+const SHELF = 'ourweek-app'
+self.addEventListener('fetch', (event) => {
+  const req = event.request
+  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return
+  event.respondWith(
+    fetch(req).then((res) => {
+      if (res.ok) { const copy = res.clone(); caches.open(SHELF).then((c) => c.put(req, copy)) }
+      return res
+    }).catch(() => caches.match(req, { ignoreSearch: req.mode === 'navigate' }).then((kept) => kept || Response.error())),
+  )
+})
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
 
 self.addEventListener('push', (event) => {
