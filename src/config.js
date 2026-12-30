@@ -2,7 +2,7 @@
 
 // 1. The web app address from Apps Script (Deploy > Manage deployments). It ends in /exec.
 // The address alone opens nothing: the script answers only to the password, which is never kept in this code.
-const SHEET_URL = ''
+const SHEET_URL = 'https://script.google.com/macros/s/AKfycbx5DpzxMd8tmWCt9RjCektnzK39eyyumCJPydfISFPneNeJFKtK3nAdFMK1hzBrJfO3TQ/exec'
 
 // 2. The two people who use it. The sign-in screen offers these names.
 // `aka` is any other way you write that name in the one-line box: "Rim: gym at 6".
