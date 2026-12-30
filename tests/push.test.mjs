@@ -101,5 +101,5 @@ const phone = createECDH('prime256v1'); phone.generateKeys()
 webPushBody([...phone.getPublicKey()], [...randomBytes(16)], utf8('{"title":"speed"}'))
 vapidToken(priv, 'https://web.push.apple.com', 'https://example.org/', 1900000000)
 // the Apps Script editor refuses big numbers written like 8n, though Node takes them
-for (const f of ['Push.gs', 'Code.gs']) assert.doesNotMatch(readFileSync(new URL('../google/' + f, import.meta.url), 'utf8'), /\b(0x[0-9a-f]+|\d+)n\b/, f)
+for (const f of ['Push.gs', 'Code.gs', 'Remind.gs']) assert.doesNotMatch(readFileSync(new URL('../google/' + f, import.meta.url), 'utf8'), /\b(0x[0-9a-f]+|\d+)n\b/, f)
 console.log('push checks passed, one message and token in', Date.now() - t, 'ms')

@@ -1,16 +1,17 @@
 // The phone's own copy of the events, and the changes that still have to reach the sheet.
 // Everything shows from the copy at once; the sheet catches up when there is signal.
 const KEY = 'ourweek.events'
+const BATCH = 100   // changes sent in one go; the script takes at most 200
 
 export function makeStore({ storage, send, signedOut = () => {} }) {
-  let state = { since: 0, events: {}, queue: [] }
+  let state = { since: 0, events: {}, queue: [], settings: {} }
   try { state = { ...state, ...JSON.parse(storage.getItem(KEY) || '{}') } } catch { /* a broken copy is rebuilt from the sheet */ }
   let view, busy = false, again = false, problem = '', refused = 0
   const watchers = new Set()
 
   const changed = () => {
     try { storage.setItem(KEY, JSON.stringify(state)) } catch { /* storage full or private mode: it still works until the page closes */ }
-    view = { events: Object.values(state.events), waiting: state.queue.length, problem, refused, synced: state.since }
+    view = { events: Object.values(state.events), waiting: state.queue.length, problem, refused, synced: state.since, settings: state.settings }
     watchers.forEach((fn) => fn())
   }
   changed()
@@ -20,7 +21,7 @@ export function makeStore({ storage, send, signedOut = () => {} }) {
   async function sync() {
     if (busy) { again = true; return }
     busy = true
-    const sending = state.queue.slice()
+    const sending = state.queue.slice(0, BATCH)
     try {
       const r = await send({ action: 'sync', since: state.since, ops: sending })
       // a change made while the request was away is newer than what came back
@@ -31,6 +32,8 @@ export function makeStore({ storage, send, signedOut = () => {} }) {
       }
       state.queue = state.queue.filter((o) => !sending.includes(o))
       state.since = r.at
+      if (r.settings && !newer.has('settings')) state.settings = r.settings
+      if (state.queue.length) again = true   // more than one batch, or something changed meanwhile
       problem = ''
       if (r.refused.length) {
         // the sheet turned something down: drop our version and take the sheet's again
@@ -53,9 +56,19 @@ export function makeStore({ storage, send, signedOut = () => {} }) {
     get: () => view,
     watch: (fn) => { watchers.add(fn); return () => watchers.delete(fn) },
     put(e) { refused = 0; state.events[e.id] = { ...e }; queue({ ...e }); changed(); return sync() },
+    // several changes that belong together leave in one request
+    putAll(list) { refused = 0; list.forEach((e) => { state.events[e.id] = { ...e }; queue({ ...e }) }); changed(); return sync() },
+    // part is { colors } or { notify }, each complete
+    saveSettings(part) {
+      const waiting = state.queue.find((o) => o.id === 'settings')
+      state.settings = { ...state.settings, ...part }
+      queue({ id: 'settings', settings: { ...waiting?.settings, ...part } })
+      changed()
+      return sync()
+    },
     remove(id) { delete state.events[id]; queue({ id, del: true }); changed(); return sync() },
     sync,
     // signing out leaves nothing of the calendar on the phone
-    clear() { state = { since: 0, events: {}, queue: [] }; problem = ''; changed(); try { storage.removeItem(KEY) } catch { /* nothing kept */ } },
+    clear() { state = { since: 0, events: {}, queue: [], settings: {} }; problem = ''; changed(); try { storage.removeItem(KEY) } catch { /* nothing kept */ } },
   }
 }

@@ -8,7 +8,7 @@ export const today = () => iso(new Date())
 export const newId = () => crypto.randomUUID()
 
 export function blank(who, more = {}) {
-  return { id: newId(), title: '', who, date: '', endDate: '', start: '', end: '', repeat: '', days: '', until: '', skip: '', place: '', remind: '30', note: '', done: '', ...more }
+  return { id: newId(), title: '', who, date: '', endDate: '', start: '', end: '', repeat: '', days: '', until: '', skip: '', place: '', remind: '30', note: '', done: '', kind: '', for: '', went: '', ...more }
 }
 
 // an item from the one-line box, as an event ready to save
@@ -25,8 +25,9 @@ export function fallsOn(e, date) {
   const d = day(date), first = day(e.date)
   if (e.repeat === 'daily') return true
   if (e.repeat === 'weekly') return (e.days || String(first.getDay())).split(',').includes(String(d.getDay()))
-  if (e.repeat === 'monthly') return d.getDate() === first.getDate()
-  return d.getDate() === first.getDate() && d.getMonth() === first.getMonth()
+  if (d.getDate() !== first.getDate()) return false
+  const months = (d.getFullYear() - first.getFullYear()) * 12 + d.getMonth() - first.getMonth()
+  return months % { monthly: 1, '3months': 3, '6months': 6, yearly: 12 }[e.repeat] === 0
 }
 
 const order = (a, b) => (a.start || '').localeCompare(b.start || '') || a.title.localeCompare(b.title)

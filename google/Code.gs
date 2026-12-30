@@ -1,10 +1,10 @@
 /**
  * Our week: the script that lets the app read and write this spreadsheet and send notifications.
- * So far: signing in, keeping the events, remembering each phone, and sending a test notification on time.
+ * It signs you in, keeps the events and remembers each phone. Remind.gs decides what is sent and when.
  *
  * Set-up, once:
- *   1. In the spreadsheet: Extensions > Apps Script. Add two files, Code and Push, and paste
- *      google/Code.gs and google/Push.gs from the repo into them. Save.
+ *   1. In the spreadsheet: Extensions > Apps Script. Add three files, Code, Push and Remind,
+ *      and paste the files with those names from the repo's google folder into them. Save.
  *   2. Put your own two names in PEOPLE, and your site's address in SITE.
  *   3. Pick "setup" next to Run, and press Run. Allow it to use the spreadsheet, to contact other
  *      services (that is how a notification leaves) and to run at a set time.
@@ -19,14 +19,18 @@
 const PEOPLE = ['Mhmd', 'Rimo']
 const SITE = 'https://mohammoudca.github.io/our-week/'   // push services want an address to reach the sender
 const ZONE = 'Asia/Beirut'
+const ALSO = { rim: 'Rimo' }   // other ways a name is written, in small letters
 
 const SHORTEST = 6
 const TRIES = 10   // wrong passwords allowed per hour
 
 const TABS = {
-  Events: ['Id', 'Title', 'Who', 'Date', 'EndDate', 'Start', 'End', 'Repeat', 'Days', 'Until', 'Skip', 'Place', 'Remind', 'Note', 'Done', 'By', 'Added', 'Changed', 'Deleted'],
+  Events: ['Id', 'Title', 'Who', 'Date', 'EndDate', 'Start', 'End', 'Repeat', 'Days', 'Until', 'Skip', 'Place', 'Remind', 'Note', 'Done', 'By', 'Added', 'Changed', 'Deleted', 'Kind', 'For', 'Went'],
   Devices: ['Id', 'Who', 'Label', 'Endpoint', 'Key', 'Secret', 'Added', 'LastOk', 'LastError'],
   Tests: ['Id', 'By', 'To', 'Due', 'Sent', 'Result', 'Arrived'],
+  Settings: ['Id', 'Value'],
+  // a Claude chat adds events here, one row each; the script fills in Status
+  Inbox: ['Title', 'Who', 'Date', 'Start', 'End', 'Repeat', 'Until', 'Place', 'Note', 'Status'],
 }
 // A notification is only ever sent to the services that phones and browsers really use.
 const PUSH_HOSTS = /^https:\/\/(fcm\.googleapis\.com|[a-z0-9-]+\.push\.apple\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.notify\.windows\.com)\//
@@ -34,8 +38,16 @@ const PUSH_HOSTS = /^https:\/\/(fcm\.googleapis\.com|[a-z0-9-]+\.push\.apple\.co
 function setup() {
   // Google lets you untick permissions one by one. This asks again for any that are missing.
   ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL)
-  Object.keys(TABS).forEach(tab_)
+  Object.keys(TABS).forEach(function (name) {
+    // a tab from an older version gets the columns it doesn't have yet
+    const sh = tab_(name), head = TABS[name]
+    sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold')
+    sh.getRange(1, 1, sh.getMaxRows(), head.length).setNumberFormat('@')
+  })
   keys_()
+  if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'sweep' })) {
+    ScriptApp.newTrigger('sweep').timeBased().everyMinutes(15).create()
+  }
   console.log(password_() ? 'Ready. The password is set.' : 'Now add the password: Project Settings > Script Properties, ' + SHORTEST + ' characters or more.')
 }
 
@@ -170,6 +182,19 @@ function save_(name, o) {
   return line
 }
 
+// adds many rows in one go, which is much faster than one by one
+function append_(name, list) {
+  if (!list.length) return
+  const sh = tab_(name), head = TABS[name], first = sh.getLastRow() + 1, short = first + list.length - 1 - sh.getMaxRows()
+  if (short > 0) {
+    const from = sh.getMaxRows()
+    sh.insertRowsAfter(from, short + 500)
+    sh.getRange(from + 1, 1, short + 500, head.length).setNumberFormat('@')
+  }
+  sh.getRange(first, 1, list.length, head.length).setValues(list.map(function (o) { return head.map(function (h) { return text_(o[h], 2000) }) }))
+  list.forEach(function (o, i) { o.line = first + i })
+}
+
 function locked_(work) {
   const lock = LockService.getScriptLock()
   lock.waitLock(25000)
@@ -192,41 +217,58 @@ function event_(o) {
   const e = {
     Id: s('id', 41), Title: s('title', 120), Who: s('who', 20), Date: s('date', 11), EndDate: s('endDate', 11), Start: s('start', 6), End: s('end', 6),
     Repeat: s('repeat', 10), Days: s('days', 14), Until: s('until', 11), Skip: s('skip', 1990), Place: s('place', 120), Remind: s('remind', 12),
-    Note: s('note', 1000), Done: s('done', 14),
+    Note: s('note', 1000), Done: s('done', 14), Kind: s('kind', 14), For: s('for', 40), Went: s('went', 1990),
   }
   const ok = /^[\w-]{8,40}$/.test(e.Id) && e.Title
     && (PEOPLE.indexOf(e.Who) >= 0 || e.Who === 'Together')
     && (e.Date ? realDate_(e.Date) : !e.EndDate && !e.Start && !e.Repeat)
     && (!e.EndDate || (realDate_(e.EndDate) && e.EndDate > e.Date && !e.Start && !e.Repeat))
     && (e.Start ? TIME.test(e.Start) && TIME.test(e.End) && e.End > e.Start : !e.End)
-    && ['', 'daily', 'weekly', 'monthly', 'yearly'].indexOf(e.Repeat) >= 0
+    && ['', 'daily', 'weekly', 'monthly', '3months', '6months', 'yearly'].indexOf(e.Repeat) >= 0
     && (!e.Days || (e.Repeat === 'weekly' && /^[0-6](,[0-6]){0,6}$/.test(e.Days)))
     && (!e.Until || (e.Repeat && realDate_(e.Until) && e.Until >= e.Date))
     && (!e.Skip || (e.Repeat && e.Skip.split(',').every(realDate_)))
     && /^(\d{1,5}(,\d{1,5})?)?$/.test(e.Remind)
     && /^\d{0,13}$/.test(e.Done)
+    // the kinds in Don't forget have a day but no hour, and a gift idea has neither
+    && ['', 'service', 'renewal', 'subscription', 'birthday', 'other', 'gift'].indexOf(e.Kind) >= 0
+    && !(e.Kind && e.Start) && !(e.Kind === 'gift' && e.Date)
+    && /^(\d{4}-\d{2}-\d{2}[yn](,|$))*$/.test(e.Went)
   return ok ? e : null
 }
 
 function shown_(r) {
   return {
     id: r.Id, title: r.Title, who: r.Who, date: r.Date, endDate: r.EndDate, start: r.Start, end: r.End, repeat: r.Repeat, days: r.Days, until: r.Until,
-    skip: r.Skip, place: r.Place, remind: r.Remind, note: r.Note, done: r.Done, by: r.By, added: Number(r.Added), changed: Number(r.Changed), deleted: Number(r.Deleted) || 0,
+    skip: r.Skip, place: r.Place, remind: r.Remind, note: r.Note, done: r.Done, kind: r.Kind, for: r.For, went: r.Went, by: r.By, added: Number(r.Added), changed: Number(r.Changed), deleted: Number(r.Deleted) || 0,
   }
 }
+
+// A gift idea for one of the two is kept from that person's phone.
+function secret_(r, who) { return r.Kind === 'gift' && r.By !== who && r.For.toLowerCase() === who.toLowerCase() }
 
 // A phone sends what it changed and gets back everything that changed since it last asked.
 // The last change to an event wins. A deleted event stays in the sheet as a marked row, so the other phone hears about it.
 function sync_(who, req) {
   const ops = Array.isArray(req.ops) ? req.ops.slice(0, 200) : []
   const since = Number(req.since) || 0
-  return locked_(function () {
-    const all = rows_('Events'), at = Date.now(), refused = []
+  const notes = []
+  const out = locked_(function () {
+    const all = rows_('Events'), refused = [], fresh = []
+    let touched = inbox_(all) > 0
+    const at = Date.now(), today = dayAt_(at)
+    const note = function (before, after) { const n = change_(before, after, today); if (n) notes.push(n) }
     ops.forEach(function (op) {
       op = op || {}
+      if (op.settings) { saveSettings_(who, op.settings); touched = true; return }
       const old = all.filter(function (r) { return r.Id === String(op.id) })[0]
+      const before = old && !old.Deleted ? Object.assign({}, old) : null
       if (op.del) {
-        if (old && !old.Deleted) { old.Deleted = String(at); old.Changed = String(at); save_('Events', old) }
+        if (before) {
+          old.Deleted = String(at); old.Changed = String(at)
+          if (old.line) save_('Events', old)
+          note(before, null); touched = true
+        }
         return
       }
       const e = event_(op)
@@ -235,12 +277,19 @@ function sync_(who, req) {
       e.Added = old ? old.Added : String(at)
       e.Changed = String(at)
       e.Deleted = ''
-      e.line = old && old.line
-      e.line = save_('Events', e)
-      if (old) Object.assign(old, e); else all.push(e)
+      if (old) { Object.assign(old, e); if (old.line) save_('Events', old) } else { all.push(e); fresh.push(e) }
+      note(before, e); touched = true
     })
-    return { ok: true, who: who, at: at, refused: refused, events: all.filter(function (r) { return Number(r.Changed) > since }).map(shown_) }
+    append_('Events', fresh)
+    if (touched) plan_(all)
+    const events = all.filter(function (r) { return Number(r.Changed) > since }).map(function (r) {
+      return secret_(r, who) ? { id: r.Id, deleted: Number(r.Changed) } : shown_(r)
+    })
+    return { ok: true, who: who, at: at, refused: refused, events: events, settings: settingsFor_(who) }
   })
+  // the change is saved by now, so a notice that can't be sent is no reason to fail
+  if (notes.length) { try { locked_(function () { tell_(who, notes) }) } catch (err) { console.warn(err) } }
+  return out
 }
 
 // ---------- phones ----------
@@ -323,7 +372,7 @@ function send_(device, message) {
     contentType: 'application/octet-stream',
     payload: signed_(body),
     headers: {
-      TTL: '900', Urgency: 'high', 'Content-Encoding': 'aes128gcm',
+      TTL: String(message.ttl || 900), Urgency: 'high', 'Content-Encoding': 'aes128gcm',
       Authorization: 'vapid t=' + pass_(origin_(device.Endpoint)) + ', k=' + keys_().publicKey,
     },
     muteHttpExceptions: true,
@@ -356,35 +405,20 @@ function test_(who, req) {
   return locked_(function () {
     const t = { Id: Utilities.getUuid(), By: who, To: to, Due: new Date(Date.now() + delay * 1000).toISOString(), Sent: '', Result: '', Arrived: '{}' }
     save_('Tests', t)
-    if (delay) plan_(); else deliver_()
+    if (delay) plan_(); else deliverTests_()
     return { ok: true, who: who, id: t.Id }
   })
 }
 
-// everything that is due and not yet sent
-function deliver_() {
+// the tests that are due and not yet sent
+function deliverTests_() {
   rows_('Tests').forEach(function (t) {
-    if (t.Sent || Date.parse(t.Due) > Date.now() + 2000) return
+    if (t.Sent || Date.parse(t.Due) > Date.now() + 1500) return
     const when = Utilities.formatDate(new Date(t.Due), ZONE, 'HH:mm:ss')
     t.Result = sendTo_(t.To.split(','), { kind: 'test', id: t.Id, due: Date.parse(t.Due), title: 'Test from Our week', body: 'Due at ' + when + ', asked for by ' + t.By })
     t.Sent = new Date().toISOString()
     save_('Tests', t)
   })
-}
-
-// One timer, set for the next thing that is due. Google allows a script 20 timers and 90 minutes
-// of timed work a day, so the script never checks every minute.
-function plan_() {
-  ScriptApp.getProjectTriggers().forEach(function (tr) {
-    if (tr.getHandlerFunction() === 'tick') ScriptApp.deleteTrigger(tr)
-  })
-  const due = rows_('Tests').filter(function (t) { return !t.Sent }).map(function (t) { return Date.parse(t.Due) }).sort()[0]
-  if (due) ScriptApp.newTrigger('tick').timeBased().at(new Date(Math.max(due, Date.now() + 1000))).create()
-}
-
-// run by the timer
-function tick() {
-  locked_(function () { deliver_(); plan_() })
 }
 
 // The phone says when the test reached it, so we can see how late notifications are.

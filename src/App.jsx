@@ -2,14 +2,22 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { people, sheetUrl } from './config.js'
 import { call, keep, say, session } from './api.js'
 import { habits as habitsOf, store, useCalendar, whenSignedOut } from './data.js'
-import { addDays, endBefore, newId, today, without } from './lib/events.js'
-import { Icon } from './ui.jsx'
+import { addDays, blank, day, endBefore, newId, today, without } from './lib/events.js'
+import { tickOff } from './lib/keep.js'
+import { answer, toAsk } from './lib/linking.js'
+import { key } from './lib/quick.js'
+import { dateWords, fromMinutes, minutes } from './lib/words.js'
+import { forgetLinks, logVisit, refreshLinks, useLinks } from './links.js'
+import { Icon, tone } from './ui.jsx'
 import Calendar from './Calendar.jsx'
 import QuickAdd from './QuickAdd.jsx'
 import EventForm from './EventForm.jsx'
 import EventPage from './EventPage.jsx'
-import Todos from './Todos.jsx'
-import Settings from './Settings.jsx'
+import Keep from './Keep.jsx'
+import KeepForm from './KeepForm.jsx'
+import Search from './Search.jsx'
+import Brief from './Brief.jsx'
+import Settings, { Alerts, Colors, Links, Move, Tests } from './Settings.jsx'
 
 function Logo() {
   return (
@@ -51,7 +59,7 @@ function SignIn({ onDone }) {
           {people.map((p) => (
             <button
               key={p.name} type="button" className="who" aria-pressed={who === p.name} onClick={() => setWho(p.name)}
-              style={who === p.name ? { borderColor: p.color, background: p.soft, color: p.ink } : { color: p.ink }}
+              style={who === p.name ? { borderColor: tone(p.name).color, background: tone(p.name).soft, color: tone(p.name).ink } : { color: tone(p.name).ink }}
             >{p.name}</button>
           ))}
         </div>
@@ -67,13 +75,16 @@ function SignIn({ onDone }) {
   )
 }
 
-const TABS = [['calendar', 'Calendar', 'cal'], ['todo', "Don't forget", 'mark'], ['settings', 'Settings', 'gear']]
+const TABS = [['calendar', 'Calendar', 'cal'], ['keep', "Don't forget", 'mark'], ['search', 'Search', 'search'], ['settings', 'Settings', 'gear']]
 
 function Inside({ onSignOut }) {
   const me = session().who
   const calendar = useCalendar()
-  const habits = useMemo(() => habitsOf(calendar.events, me), [calendar.events, me])
+  const links = useLinks()
+  const habits = useMemo(() => habitsOf(calendar.events, me, links.places), [calendar.events, me, links.places])
+  const usual = calendar.settings.notify?.usual ?? '30'   // the reminder a new event starts with
   const [tab, setTab] = useState('calendar')
+  const [list, setList] = useState('due')
   const [toast, setToast] = useState(null)
 
   // What is open on top of the tab: the add sheet, an event, the form. The phone's back button closes the top one.
@@ -90,7 +101,7 @@ function Inside({ onSignOut }) {
 
   // check with the sheet when the app opens, comes back to the front or gets signal again, and once a minute while it's showing
   useEffect(() => {
-    const check = () => { if (!document.hidden) store.sync() }
+    const check = () => { if (!document.hidden) { store.sync(); refreshLinks() } }
     check()
     const t = setInterval(check, 60000)
     document.addEventListener('visibilitychange', check)
@@ -108,23 +119,37 @@ function Inside({ onSignOut }) {
   const top = open[open.length - 1]
   const covered = Boolean(top) && top.kind !== 'quick'   // a whole page is on top
   const shown = top?.id ? calendar.events.find((e) => e.id === top.id) : null
+  // a tapped notification opens what it is about, whether the app was already open or not
+  useEffect(() => {
+    const go = (where) => {
+      const [what, id, date] = String(where || '').split('/')
+      if (what === 'brief') show({ kind: 'brief' })
+      if (what === 'event' && id) store.sync().then(() => { if (store.get().events.some((e) => e.id === id)) show({ kind: 'event', id, date }) })
+    }
+    const hash = decodeURIComponent(window.location.hash.slice(1))
+    if (hash) { window.history.replaceState(null, '', window.location.pathname); go(hash) }
+    const heard = (ev) => { if (ev.data?.open) go(ev.data.open) }
+    navigator.serviceWorker?.addEventListener('message', heard)
+    return () => navigator.serviceWorker?.removeEventListener('message', heard)
+  }, [])   // eslint-disable-line react-hooks/exhaustive-deps
+
   // the event that was open has been deleted, here or on the other phone
   useEffect(() => { if (top?.kind === 'event' && !shown) back() }, [top, shown])
 
   function add(events) {
-    events.forEach((e) => store.put(e))
+    store.putAll(events)
     back()
-    const dated = events[0].date
-    say(events.length > 1 ? 'Both added' : dated ? 'Added' : "Added to Don't forget", () => events.forEach((e) => store.remove(e.id)))
+    const [e] = events
+    say(events.length > 1 ? 'Both added' : e.kind === 'gift' ? 'Added to your gift ideas' : e.date ? 'Added' : "Added to Don't forget", () => events.forEach((e) => store.remove(e.id)))
   }
 
   function act(e, date, what, scope) {
     const single = { repeat: '', days: '', until: '', skip: '' }
     if (what === 'edit') {
       const draft = scope === 'one' ? { ...e, ...single, date } : scope === 'after' ? { ...e, date } : { ...e }
-      show({ kind: 'form', heading: 'Change it', draft, once: scope === 'one', save: (out) => {
-        if (scope === 'one') { store.put(without(e, date)); store.put({ ...out, ...single, id: newId() }) }
-        else if (scope === 'after') { store.put(endBefore(e, date)); store.put({ ...out, id: newId(), skip: '' }) }
+      show({ kind: e.kind ? 'keep' : 'form', heading: 'Change it', draft, once: scope === 'one', save: (out) => {
+        if (scope === 'one') store.putAll([without(e, date), { ...out, ...single, id: newId() }])
+        else if (scope === 'after') store.putAll([endBefore(e, date), { ...out, id: newId(), skip: '' }])
         else store.put(out)
         back(2)
         say('Saved')
@@ -132,36 +157,90 @@ function Inside({ onSignOut }) {
     } else if (what === 'delete') {
       if (scope === 'one') store.put(without(e, date))
       else if (scope === 'after') store.put(endBefore(e, date))
-      else store.remove(e.id)
-      back()
+      else store.remove(e.id)   // its page closes by itself, now that it's gone
+      if (scope !== 'all') back()
       say('Deleted', () => store.put(e))
     } else if (what === 'again') {
       show({ kind: 'form', heading: 'Do this again', draft: { ...e, ...single, id: newId(), date: addDays(date || today(), 7), endDate: '' }, save: (out) => { store.put(out); back(2); say('Added') } })
+    } else if (what === 'tick') {
+      store.put(tickOff(e, today()))
+      back()
+      say(e.done ? 'Back on the list' : 'Done', () => store.put(e))
+    } else if (what === 'stayed') {
+      store.put(answer(e, date, false))
+      say('Noted', () => store.put(e))
+    } else if (what === 'went') {
+      logVisit(e, date, me).then(() => { store.put(answer(e, date, true)); say('Logged on Our places') }, () => say("Can't reach Our places. Try again in a moment."))
     } else if (what === 'done') {
       store.put({ ...e, done: e.done ? '' : String(Date.now()) })
       if (top?.kind === 'event') back()
     }
   }
 
+  // "move volleyball to thursday at 10": the event it means, and where it goes
+  function findOld(item) {
+    const k = key(item.title), now = today()
+    const match = (e) => { const t = key(e.title); return t === k || (k.length >= 4 && (t.startsWith(k) || k.startsWith(t))) }
+    return calendar.events.filter((e) => e.date && !e.kind && match(e) && (e.repeat ? !e.until || e.until >= now : e.date >= now)).sort((a, b) => a.date.localeCompare(b.date))[0]
+  }
+  function moveOld(e, item) {
+    const length = e.start ? minutes(e.end) - minutes(e.start) : 60
+    const start = item.start || e.start
+    const time = start ? { start, end: fromMinutes(Math.min(minutes(start) + length, 1439)), endDate: '' } : {}
+    let out
+    if (!e.repeat) out = [{ ...e, ...time, date: item.date, ...(item.repeat ? { repeat: item.repeat, days: item.days.join(','), until: item.until } : {}) }]
+    else {
+      // the days that have passed stay as they were; from now on it's on the new day
+      const next = { ...e, ...time, id: newId(), skip: '', date: item.date, repeat: item.repeat || e.repeat, days: (item.repeat || e.repeat) === 'weekly' ? (item.days.length ? item.days.join(',') : String(day(item.date).getDay())) : '' }
+      if (next.until && next.until < next.date) next.until = ''
+      out = e.date >= today() ? [{ ...next, id: e.id }] : [endBefore(e, today()), next]
+    }
+    store.putAll(out)
+    back()
+    say(`Moved to ${dateWords(item.date)}`, () => { if (out.length > 1) store.remove(out[1].id); store.put(e) })
+  }
+
   const quick = (slot) => show({ kind: 'quick', slot })
   const form = (draft, heading) => ({ kind: 'form', heading, draft, save: (out) => { store.put(out); back(); say(out.date ? 'Saved' : "Saved to Don't forget") } })
+  const keepForm = (more, heading) => ({ kind: 'keep', heading, draft: blank(me, more), save: (out) => { store.put(out); setList(out.kind === 'gift' ? 'gifts' : 'due'); back(); say('Saved') } })
+  const addKeep = () => show(keepForm({ kind: 'renewal', who: 'Together', date: today(), remind: '20160', repeat: 'yearly' }, "Don't forget"))
+  const addGift = () => show(keepForm({ kind: 'gift', remind: '' }, 'Gift idea'))
+  const openIt = (e, date) => show({ kind: 'event', id: e.id, date })
+
+  // one question at a time, on top of the agenda
+  const [asked] = links.on.visits && links.status.places !== 'none' ? toAsk(calendar.events, links, today(), new Date().toTimeString().slice(0, 5)) : []
+  const ask = asked && (
+    <div className="card">
+      <p><b>Did you go to {asked.place.name}?</b> <span className="muted">{asked.e.title}, {dateWords(asked.date)}</span></p>
+      <div className="row"><button type="button" className="btn main grow" onClick={() => act(asked.e, asked.date, 'went')}>Log the visit</button><button type="button" className="btn grow" onClick={() => act(asked.e, asked.date, 'stayed')}>We didn't go</button></div>
+    </div>
+  )
 
   return (
     <div className={'shell' + (toast ? ' has-toast' : '')}>
       {/* the calendar and the list stay as they were left while something is open on top of them */}
       <div className="tab" hidden={covered || tab !== 'calendar'}>
-        <Calendar events={calendar.events} open={(e, date) => show({ kind: 'event', id: e.id, date })} add={() => quick()} addAt={(date, start) => quick({ date, start })} />
+        <Calendar events={calendar.events} ask={ask} open={openIt} add={() => quick()} addAt={(date, start) => quick({ date, start })} />
       </div>
-      <div className="tab" hidden={covered || tab !== 'todo'}>
-        <Todos
-          events={calendar.events} add={() => quick()} open={(e) => show({ kind: 'event', id: e.id })}
-          tick={(e) => act(e, '', 'done')} setDate={(e) => show(form({ ...e, date: today(), remind: '30' }, 'Set a date'))}
+      <div className="tab" hidden={covered || tab !== 'keep'}>
+        <Keep
+          events={calendar.events} view={list} setView={setList} add={addKeep} addGift={addGift} addQuick={() => quick()} open={openIt}
+          tick={(e) => { const was = e; store.put({ ...e, done: e.done ? '' : String(Date.now()) }); say(e.done ? 'Back on the list' : 'Done', () => store.put(was)) }}
+          setDate={(e) => show(form({ ...e, date: today(), remind: '0' }, 'Set a date'))}
         />
       </div>
-      {!covered && tab === 'settings' && <div className="tab"><Settings calendar={calendar} onSignOut={onSignOut} /></div>}
-      {top?.kind === 'quick' && <QuickAdd habits={habits} slot={top.slot} onClose={() => back()} onAdd={add} onMore={(draft) => swap(form(draft, draft.title ? 'Add it' : 'New event'))} />}
+      <div className="tab" hidden={covered || tab !== 'search'}><Search events={calendar.events} open={openIt} /></div>
+      {!covered && tab === 'settings' && <div className="tab"><Settings calendar={calendar} go={(kind) => show({ kind })} onSignOut={onSignOut} /></div>}
+      {top?.kind === 'quick' && <QuickAdd habits={habits} slot={top.slot} usual={usual} findOld={findOld} onMove={moveOld} onClose={() => back()} onAdd={add} onMore={(draft) => swap(draft.kind ? keepForm(draft, draft.kind === 'gift' ? 'Gift idea' : "Don't forget") : form(draft, draft.title ? 'Add it' : 'New event'))} />}
       {top?.kind === 'event' && shown && <EventPage e={shown} date={top.date} onClose={() => back()} act={(what, scope) => act(shown, top.date, what, scope)} />}
       {top?.kind === 'form' && <EventForm draft={top.draft} heading={top.heading} once={top.once} places={habits.places} onSave={top.save} onCancel={() => back()} />}
+      {top?.kind === 'keep' && <KeepForm draft={top.draft} heading={top.heading} onSave={top.save} onCancel={() => back()} />}
+      {top?.kind === 'brief' && <Brief events={calendar.events} me={me} open={openIt} add={() => swap({ kind: 'quick' })} goTodo={() => { back(); setTab('keep'); setList('todo') }} onClose={() => back()} />}
+      {top?.kind === 'alerts' && <Alerts settings={calendar.settings} go={(kind) => show({ kind })} onSignOut={onSignOut} onClose={() => back()} />}
+      {top?.kind === 'tests' && <Tests onSignOut={onSignOut} onClose={() => back()} />}
+      {top?.kind === 'colors' && <Colors onClose={() => back()} />}
+      {top?.kind === 'links' && <Links onClose={() => back()} />}
+      {top?.kind === 'move' && <Move events={calendar.events} me={me} onAdd={(events) => { store.putAll(events); back(); say(events.length === 1 ? '1 event added' : `${events.length} events added`, () => events.forEach((e) => store.remove(e.id))) }} onClose={() => back()} />}
 
       {!top && !toast && calendar.problem === 'offline' && calendar.waiting > 0 && (
         <p className="waiting" role="status">No signal. {calendar.waiting === 1 ? '1 change is' : `${calendar.waiting} changes are`} kept on this phone and will be sent later.</p>
@@ -187,7 +266,7 @@ function Inside({ onSignOut }) {
 export default function App() {
   const [inside, setInside] = useState(() => Boolean(session()))
   // signing out, by choice or because the password changed, leaves nothing of the calendar on this phone
-  const leave = useCallback(() => { store.clear(); keep(null); setInside(false) }, [])
+  const leave = useCallback(() => { store.clear(); forgetLinks(); keep(null); setInside(false) }, [])
   useEffect(() => { whenSignedOut(leave) }, [leave])
   if (!sheetUrl) {
     return (

@@ -1,7 +1,24 @@
 import { useState } from 'react'
 import { day, today } from './lib/events.js'
-import { dayName, fromMinutes, minutes, REMIND, WEEK } from './lib/words.js'
+import { dayName, fromMinutes, minutes, REMIND, REMIND_DAY, WEEK } from './lib/words.js'
 import { Round, Switch, tone, WHO } from './ui.jsx'
+
+// up to two reminders: the second is only offered once there is a first
+export function Reminders({ value, allDay, onChange }) {
+  const list = allDay ? REMIND_DAY : REMIND
+  const [one = '', two = ''] = value ? value.split(',').map((v) => (allDay ? String(Math.floor(v / 1440) * 1440) : v)) : []
+  const pick = (label, now, set) => (
+    <label className="field">
+      {label}
+      <select className="input" value={now} onChange={(ev) => set(ev.target.value)}>
+        {!list.some(([v]) => v === now) && <option value={now}>{now} minutes before</option>}
+        {list.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+      </select>
+    </label>
+  )
+  const join = (a, b) => onChange([...new Set([a, b].filter(Boolean))].join(','))
+  return <>{pick('Reminder', one, (v) => join(v, v && two))}{one && pick('A second one', two, (v) => join(one, v))}</>
+}
 
 /**
  * The full form, for a new event or a change to one.
@@ -27,6 +44,8 @@ export default function EventForm({ draft, heading, places, once, onSave, onCanc
     if (e.endDate && e.endDate <= e.date) return setError('The last day is before the first.')
     if (e.until && e.until < e.date) return setError('It stops repeating before it starts.')
     const out = { ...e, title }
+    // whole days before, for something with no hour
+    if (dated && allDay) out.remind = [...new Set(e.remind.split(',').filter(Boolean).map((v) => String(Math.floor(v / 1440) * 1440)))].join(',')
     if (!dated) Object.assign(out, { endDate: '', start: '', end: '', repeat: '', remind: '' })
     if (out.start || out.repeat) out.endDate = ''
     if (out.repeat !== 'weekly') out.days = ''
@@ -90,7 +109,7 @@ export default function EventForm({ draft, heading, places, once, onSave, onCanc
           <div className="card rows">
             <label className="row"><span className="grow strong">Repeats</span>
               <select className="pick" value={e.repeat} onChange={(ev) => set({ repeat: ev.target.value })}>
-                <option value="">Never</option><option value="daily">Every day</option><option value="weekly">Every week</option><option value="monthly">Every month</option><option value="yearly">Every year</option>
+                <option value="">Never</option><option value="daily">Every day</option><option value="weekly">Every week</option><option value="monthly">Every month</option><option value="3months">Every 3 months</option><option value="6months">Every 6 months</option><option value="yearly">Every year</option>
               </select>
             </label>
             {e.repeat === 'weekly' && (
@@ -110,14 +129,7 @@ export default function EventForm({ draft, heading, places, once, onSave, onCanc
           <datalist id="known-places">{places.map((p) => <option key={p.name} value={p.name} />)}</datalist>
         </label>
 
-        {dated && (
-          <label className="field">
-            Reminder
-            <select className="input" value={e.remind.split(',')[0]} onChange={(ev) => set({ remind: ev.target.value })}>
-              {REMIND.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
-            </select>
-          </label>
-        )}
+        {dated && <Reminders value={e.remind} allDay={allDay} onChange={(remind) => set({ remind })} />}
 
         <label className="field">
           Note

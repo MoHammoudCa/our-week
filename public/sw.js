@@ -42,8 +42,11 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
+  const where = String(event.notification.data?.open || '')
   event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((open) => {
-    for (const client of open) if ('focus' in client) return client.focus()
-    return self.clients.openWindow(self.registration.scope)
+    // only this app's own window: the other sites share the same address
+    const ours = open.find((c) => c.url.startsWith(self.registration.scope) && 'focus' in c)
+    if (ours) { if (where) ours.postMessage({ open: where }); return ours.focus() }
+    return self.clients.openWindow(self.registration.scope + (where ? '#' + encodeURIComponent(where) : ''))
   }))
 })

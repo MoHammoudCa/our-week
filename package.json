@@ -9,7 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "icons": "node scripts/make-icons.mjs",
-    "test": "node tests/push.test.mjs && node tests/script.test.mjs && node tests/quick.test.mjs && node tests/events.test.mjs"
+    "test": "node tests/push.test.mjs && node tests/script.test.mjs && node tests/quick.test.mjs && node tests/events.test.mjs && node tests/remind.test.mjs && node tests/extras.test.mjs",
+    "test:pages": "vite build && node tests/pages.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.0.0",
@@ -20,6 +21,7 @@
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",
     "@vitejs/plugin-react": "^6.0.0",
+    "playwright-core": "^1.66.1",
     "vite": "^8.0.0"
   }
 }
