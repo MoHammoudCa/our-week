@@ -10,6 +10,9 @@
  * Everywhere, "bytes" is a plain array of numbers from 0 to 255.
  */
 
+// The Apps Script editor refuses big-number literals (a number with an n after it), so the few that the maths needs are made here once.
+const _0 = BigInt(0), _1 = BigInt(1), _2 = BigInt(2), _3 = BigInt(3), _4 = BigInt(4), _8 = BigInt(8), _120 = BigInt(120), _127 = BigInt(127), _225 = BigInt(225), _255 = BigInt(255)
+
 // ---------- bytes ----------
 
 function utf8_(text) {
@@ -47,32 +50,32 @@ function fromB64u_(text) {
 }
 
 function toBig_(bytes) {
-  let n = 0n
-  for (let i = 0; i < bytes.length; i++) n = (n << 8n) | BigInt(bytes[i])
+  let n = _0
+  for (let i = 0; i < bytes.length; i++) n = (n << _8) | BigInt(bytes[i])
   return n
 }
 
 function fromBig_(n, length) {
   const out = new Array(length)
-  for (let i = length - 1; i >= 0; i--) { out[i] = Number(n & 255n); n >>= 8n }
+  for (let i = length - 1; i >= 0; i--) { out[i] = Number(n & _255); n >>= _8 }
   return out
 }
 
 // ---------- the P-256 curve ----------
 
-const P_ = 0xffffffff00000001000000000000000000000000ffffffffffffffffffffffffn
-const N_ = 0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551n
-const B_ = 0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604bn
+const P_ = BigInt('0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff')
+const N_ = BigInt('0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551')
+const B_ = BigInt('0x5ac635d8aa3a93e7b3ebbd55769886bc651d06b0cc53b0f63bce3c3e27d2604b')
 const G_ = [
-  0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296n,
-  0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5n,
+  BigInt('0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296'),
+  BigInt('0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5'),
 ]
 
-function mod_(a, m) { const r = a % m; return r < 0n ? r + m : r }
+function mod_(a, m) { const r = a % m; return r < _0 ? r + m : r }
 
 function inverse_(a, m) {
-  let r0 = m, r1 = mod_(a, m), t0 = 0n, t1 = 1n
-  while (r1 !== 0n) {
+  let r0 = m, r1 = mod_(a, m), t0 = _0, t1 = _1
+  while (r1 !== _0) {
     const q = r0 / r1
     const r2 = r0 - q * r1; r0 = r1; r1 = r2
     const t2 = t0 - q * t1; t0 = t1; t1 = t2
@@ -83,30 +86,30 @@ function inverse_(a, m) {
 // k times the point (x, y). Points in between are kept as (X, Y, Z) so that only one division is needed, at the end.
 function multiply_(k, point) {
   const x2 = point[0], y2 = point[1]
-  let X = 0n, Y = 1n, Z = 0n   // Z = 0 is "nothing yet"
+  let X = _0, Y = _1, Z = _0   // Z = 0 is "nothing yet"
   const double = function () {
-    if (Z === 0n) return
+    if (Z === _0) return
     const delta = mod_(Z * Z, P_), gamma = mod_(Y * Y, P_), beta = mod_(X * gamma, P_)
-    const alpha = mod_(3n * (X - delta) * (X + delta), P_)
-    const X3 = mod_(alpha * alpha - 8n * beta, P_)
+    const alpha = mod_(_3 * (X - delta) * (X + delta), P_)
+    const X3 = mod_(alpha * alpha - _8 * beta, P_)
     const Z3 = mod_((Y + Z) * (Y + Z) - gamma - delta, P_)
-    Y = mod_(alpha * (4n * beta - X3) - 8n * gamma * gamma, P_)
+    Y = mod_(alpha * (_4 * beta - X3) - _8 * gamma * gamma, P_)
     X = X3; Z = Z3
   }
   const add = function () {
-    if (Z === 0n) { X = x2; Y = y2; Z = 1n; return }
+    if (Z === _0) { X = x2; Y = y2; Z = _1; return }
     const zz = mod_(Z * Z, P_)
     const h = mod_(x2 * zz - X, P_), r = mod_(y2 * Z * zz - Y, P_)
-    if (h === 0n) { if (r === 0n) double(); else Z = 0n; return }
+    if (h === _0) { if (r === _0) double(); else Z = _0; return }
     const hh = mod_(h * h, P_), hhh = mod_(h * hh, P_), v = mod_(X * hh, P_)
-    const X3 = mod_(r * r - hhh - 2n * v, P_)
+    const X3 = mod_(r * r - hhh - _2 * v, P_)
     Y = mod_(r * (v - X3) - Y * hhh, P_)
     Z = mod_(Z * h, P_)
     X = X3
   }
   const bits = k.toString(2)
   for (let i = 0; i < bits.length; i++) { double(); if (bits[i] === '1') add() }
-  if (Z === 0n) throw new Error('point at infinity')
+  if (Z === _0) throw new Error('point at infinity')
   const zi = inverse_(Z, P_), zi2 = mod_(zi * zi, P_)
   return [mod_(X * zi2, P_), mod_(Y * zi2 * zi, P_)]
 }
@@ -117,13 +120,13 @@ function pointToBytes_(point) { return [4].concat(fromBig_(point[0], 32), fromBi
 function pointFromBytes_(bytes) {
   if (bytes.length !== 65 || bytes[0] !== 4) throw new Error('bad public key')
   const x = toBig_(bytes.slice(1, 33)), y = toBig_(bytes.slice(33))
-  if (x >= P_ || y >= P_ || mod_(y * y - (x * x * x - 3n * x + B_), P_) !== 0n) throw new Error('key is not on the curve')
+  if (x >= P_ || y >= P_ || mod_(y * y - (x * x * x - _3 * x + B_), P_) !== _0) throw new Error('key is not on the curve')
   return [x, y]
 }
 
 // a new private key, as 32 bytes
 function newKey_() {
-  return fromBig_(mod_(toBig_(random_(40)), N_ - 1n) + 1n, 32)
+  return fromBig_(mod_(toBig_(random_(40)), N_ - _1) + _1, 32)
 }
 
 function publicKey_(privateBytes) { return pointToBytes_(multiply_(toBig_(privateBytes), G_)) }
@@ -142,10 +145,10 @@ function sign_(privateBytes, message) {
   for (;;) {
     V = hmac_(K, V)
     const k = toBig_(V)
-    if (k >= 1n && k < N_) {
+    if (k >= _1 && k < N_) {
       const r = mod_(multiply_(k, G_)[0], N_)
       const s = mod_(inverse_(k, N_) * (z + r * d), N_)
-      if (r !== 0n && s !== 0n) return fromBig_(r, 32).concat(fromBig_(s, 32))
+      if (r !== _0 && s !== _0) return fromBig_(r, 32).concat(fromBig_(s, 32))
     }
     K = hmac_(K, V.concat([0])); V = hmac_(K, V)
   }
@@ -217,18 +220,18 @@ function aesBlock_(w, block) {
 function aesGcm_(key, nonce, plain) {
   const w = aesKey_(key)
   const H = toBig_(aesBlock_(w, new Array(16).fill(0)))
-  const R = 0xe1n << 120n
+  const R = _225 << _120
   const times = function (x) {
-    let z = 0n, v = H
-    for (let i = 127n; i >= 0n; i--) {
-      if ((x >> i) & 1n) z ^= v
-      v = v & 1n ? (v >> 1n) ^ R : v >> 1n
+    let z = _0, v = H
+    for (let i = _127; i >= _0; i--) {
+      if ((x >> i) & _1) z ^= v
+      v = v & _1 ? (v >> _1) ^ R : v >> _1
     }
     return z
   }
   const counter = function (n) { return nonce.concat([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]) }
   const out = []
-  let y = 0n
+  let y = _0
   for (let i = 0; i < plain.length; i += 16) {
     const pad = aesBlock_(w, counter(2 + i / 16))
     const chunk = plain.slice(i, i + 16).map(function (b, j) { return b ^ pad[j] })
