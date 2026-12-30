@@ -9,7 +9,7 @@
  *   3. Pick "setup" next to Run, and press Run. Allow it to use the spreadsheet, to contact other
  *      services (that is how a notification leaves) and to run at a set time.
  *   4. Project Settings (the gear) > Script Properties > Add script property.
- *      Property: password. Value: one password the two of you share, 12 characters or more. Save.
+ *      Property: password. Value: one password the two of you share, 6 characters or more. Save.
  *      After 10 wrong tries, signing in is paused until the next hour.
  *   5. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
  *   6. Copy the web app link into src/config.js.
@@ -20,7 +20,7 @@ const PEOPLE = ['Mhmd', 'Rimo']
 const SITE = 'https://mohammoudca.github.io/our-week/'   // push services want an address to reach the sender
 const ZONE = 'Asia/Beirut'
 
-const SHORTEST = 12
+const SHORTEST = 6
 const TRIES = 10   // wrong passwords allowed per hour
 
 const TABS = {
