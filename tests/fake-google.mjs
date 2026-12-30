@@ -29,6 +29,7 @@ export function fakeGoogle() {
     CacheService: { getScriptCache: () => ({ get: (k) => cache.get(k) ?? null, put: (k, v) => cache.set(k, v) }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     ScriptApp: {
+      AuthMode: { FULL: 'FULL' }, requireAllScopes() {},
       getProjectTriggers: () => timers.map((t) => ({ getHandlerFunction: () => t.fn, t })),
       deleteTrigger: (tr) => timers.splice(timers.indexOf(tr.t), 1),
       newTrigger: (fn) => ({ timeBased: () => ({ at: (when) => ({ create: () => timers.push({ fn, at: +when }) }) }) }),

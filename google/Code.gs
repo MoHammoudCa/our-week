@@ -32,6 +32,8 @@ const TABS = {
 const PUSH_HOSTS = /^https:\/\/(fcm\.googleapis\.com|[a-z0-9-]+\.push\.apple\.com|updates\.push\.services\.mozilla\.com|[a-z0-9-]+\.notify\.windows\.com)\//
 
 function setup() {
+  // Google lets you untick permissions one by one. This asks again for any that are missing.
+  ScriptApp.requireAllScopes(ScriptApp.AuthMode.FULL)
   Object.keys(TABS).forEach(tab_)
   keys_()
   console.log(password_() ? 'Ready. The password is set.' : 'Now add the password: Project Settings > Script Properties, ' + SHORTEST + ' characters or more.')

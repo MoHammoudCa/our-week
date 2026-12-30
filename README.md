@@ -33,7 +33,7 @@ Without a sheet connected, the page says so and stops. To connect one, follow th
 1. Create a new Google Sheet.
 2. Extensions > Apps Script. Make two script files named `Code` and `Push`, and paste `google/Code.gs` and `google/Push.gs` from this repo into them.
 3. At the top of `Code`, put your two names in `PEOPLE` and your site's address in `SITE`.
-4. Pick `setup` next to Run and press Run. Google asks you to allow three things: using the sheet, contacting other services (that is how a notification leaves), and running at a set time.
+4. Pick `setup` next to Run and press Run. Google asks you to allow three things: using the sheet, contacting other services (that is how a notification leaves), and running at a set time. Tick every box: with one missing, notifications fail.
 5. Project Settings (the gear) > Script Properties > Add script property. Property: `password`. Value: one password the two of you share, 6 characters or more.
 6. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone.
 7. Copy the web app link (it ends in `/exec`) into `src/config.js`, and put your names there too.
