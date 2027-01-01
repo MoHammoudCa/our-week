@@ -9,6 +9,7 @@ import { key } from './lib/quick.js'
 import { dateWords, fromMinutes, minutes } from './lib/words.js'
 import { forgetLinks, logVisit, refreshLinks, useLinks } from './links.js'
 import { Icon, tone } from './ui.jsx'
+import { mend } from './push.js'
 import Calendar from './Calendar.jsx'
 import QuickAdd from './QuickAdd.jsx'
 import EventForm from './EventForm.jsx'
@@ -110,6 +111,13 @@ function Inside({ onSignOut }) {
   }, [])
 
   const say = useCallback((text, undo) => setToast({ text, undo, at: Date.now() }), [])
+  // each time the app is opened, see that notifications still reach this phone
+  useEffect(() => {
+    const look = () => { if (!document.hidden) mend().then((r) => { if (r === 'blocked') say('This phone is blocking notifications. Allow them in its settings.') }) }
+    look()
+    document.addEventListener('visibilitychange', look)
+    return () => document.removeEventListener('visibilitychange', look)
+  }, [say])
   useEffect(() => {
     if (!toast) return undefined
     const t = setTimeout(() => setToast(null), 6000)

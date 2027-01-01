@@ -166,6 +166,39 @@ await run(site, {
   'delete, and undo': async () => {
     await one.getByText('Gym').filter({ visible: true }).first().tap(); await button(one, 'Delete it').tap(); await until('deleted', () => !row('Gym')); await button(one, 'Undo').tap(); await until('back', () => row('Gym')); await visible(one, 'Gym')
   },
+  // Google closes the phone's address by itself, and the phone goes on handing out the dead one
+  'notifications come back by themselves': async () => {
+    const page = await site.phone(), closed = new Set(), devices = () => g.rows('Devices').filter((r) => r[1] === him)
+    g.answer((url) => (closed.has(url) ? { code: 410, text: 'gone' } : { code: 201, text: '' }))
+    await page.addInitScript(() => {
+      const kept = () => JSON.parse(sessionStorage.getItem('phone') || 'null')
+      const sub = (s) => s && { endpoint: s.endpoint, toJSON: () => s, unsubscribe: async () => { sessionStorage.removeItem('phone'); return true } }
+      const pushManager = {
+        getSubscription: async () => sub(kept()),
+        subscribe: async () => {
+          if (!kept()) {
+            const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])
+            const text = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '')
+            sessionStorage.setItem('phone', JSON.stringify({ endpoint: 'https://fcm.googleapis.com/fcm/send/' + crypto.randomUUID(), keys: { p256dh: text(await crypto.subtle.exportKey('raw', pair.publicKey)), auth: text(crypto.getRandomValues(new Uint8Array(16))) } }))
+          }
+          return sub(kept())
+        },
+      }
+      const reg = { pushManager }
+      Object.defineProperty(navigator, 'serviceWorker', { value: { register: async () => reg, ready: Promise.resolve(reg), getRegistration: async () => reg, addEventListener() {}, removeEventListener() {} } })
+      window.PushManager = function () {}
+      window.Notification = { permission: 'granted', requestPermission: async () => 'granted' }
+    })
+    await signIn(page, him, password); await tab(page, 'Settings'); await button(page, 'Notifications', false).first().tap()
+    await button(page, 'Turn on notifications').tap(); await visible(page, 'On for this phone')
+    const first = devices()[0][3]; closed.add(first)
+    await button(page, 'Send a test', false).tap(); await button(page, 'To me, now').tap(); await until('the phone is dropped', () => !devices().length)
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await until('it is back, at a new address', () => devices().length === 1 && devices()[0][3] !== first)
+    await button(page, 'To me, now').tap(); await until('a test goes out', () => g.rows('Tests').at(-1)[5] === '1 sent')
+    await page.goBack(); await visible(page, 'On for this phone'); await button(page, 'Turn off').tap(); await button(page, 'Turn on notifications').waitFor()
+    await page.reload(); await visible(page, 'Dinner'); await page.waitForTimeout(600); assert.equal(devices().length, 0, 'turned off stays off')
+  },
   'signing out leaves nothing on the phone': async () => {
     await tab(one, 'Settings'); await button(one, 'Sign out').tap(); await visible(one, 'Who are you?')
     const left = await one.evaluate(() => JSON.stringify(localStorage)); assert.ok(!/Dinner|Test Cafe|Netflix|another phrase/.test(left), left)

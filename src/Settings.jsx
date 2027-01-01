@@ -7,7 +7,7 @@ import { icsTexts, readIcs, stillToCome, writeIcs } from './lib/ics.js'
 import { dateWords, REMIND, repeatWords, when } from './lib/words.js'
 import { Back, birthdayTone, colorOf, Go, Name, Pills, Switch, tone, WHO } from './ui.jsx'
 import { say, session, signed } from './api.js'
-import { canNotify, fromHomeScreen, isIphone, label, subscription, turnOff, turnOn } from './push.js'
+import { canNotify, fromHomeScreen, isIphone, isOn, mend, turnOff, turnOn } from './push.js'
 
 const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
 // how long after it was due, in words
@@ -18,16 +18,14 @@ function late(ms) {
 }
 
 // the card about this phone: on, off, or what has to happen first
-function ThisPhone({ me, on, mine, refresh }) {
+function ThisPhone({ me, on, refresh }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   async function enable() {
     setBusy(true); setError('')
     try {
-      const sub = await turnOn(me.pushKey)
-      const r = await signed({ action: 'device', sub, label })
-      localStorage.setItem('ourweek.device', r.device)
+      await turnOn(me.pushKey)
       await refresh()
     } catch (err) {
       setError(err.message === 'denied' ? "Notifications are blocked for this site. Allow them in the phone's settings, then try again." : say(err.message))
@@ -36,8 +34,7 @@ function ThisPhone({ me, on, mine, refresh }) {
   }
   async function disable() {
     setBusy(true)
-    try { await turnOff(); if (mine) await signed({ action: 'forget', device: mine }) } catch { /* it's off on the phone either way */ }
-    localStorage.removeItem('ourweek.device')
+    try { await turnOff() } catch { /* it's off on the phone either way */ }
     await refresh()
     setBusy(false)
   }
@@ -80,9 +77,9 @@ function useStatus(onSignOut, often) {
   const [error, setError] = useState('')
   const refresh = useCallback(async () => {
     try {
-      const [s, sub] = await Promise.all([signed({ action: 'status' }), subscription()])
-      setStatus(s); setError('')
-      setOn(Boolean(sub) && s.devices.some((d) => d.id === localStorage.getItem('ourweek.device')))
+      if (!often) await mend()
+      const s = await signed({ action: 'status' })
+      setStatus(s); setError(''); setOn(await isOn(s))
     } catch (err) {
       if (err.message === 'signin') return onSignOut()
       setError(say(err.message))
@@ -139,7 +136,7 @@ export function Alerts({ settings, go, onSignOut, onClose }) {
       <Back title="Notifications" onClose={onClose} />
       <main className="page stack">
         {error && <p className="error" role="alert">{error}</p>}
-        <ThisPhone me={me} on={on} mine={localStorage.getItem('ourweek.device')} refresh={refresh} />
+        <ThisPhone me={me} on={on} refresh={refresh} />
         {!n && <p className="muted">Loading your choices</p>}
         {n && (
           <>
