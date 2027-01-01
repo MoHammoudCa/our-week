@@ -99,6 +99,14 @@ await run(site, {
     assert.ok(!(await two.evaluate(() => JSON.stringify(localStorage))).includes('Headphones'))
   },
   'something with no date': async () => { await button(one, 'No date yet').tap(); await type(one, 'fix the car mirror'); await visible(one, 'Fix the car mirror'); await shot(one, 'todo'); await button(one, 'Set a date').tap(); await button(one, 'Save').tap(); await until('it has a date', () => row('Fix the car mirror').date) },
+  'add a birthday in one line': async () => {
+    await tab(one, "Don't forget"); await button(one, 'No date yet').tap()
+    await type(one, `sara birthday ${Number(addDays(today(), 3).slice(8))}/${Number(addDays(today(), 3).slice(5, 7))}`, '')
+    await visible(one, "Also in Don't forget"); await visible(one, 'Every year'); await shot(one, 'birthday')
+    await button(one, 'Add').tap()
+    await until('the birthday is in the sheet', () => row('Sara birthday'))
+    assert.deepEqual([row('Sara birthday').kind, row('Sara birthday').repeat, row('Sara birthday').date], ['birthday', 'yearly', addDays(today(), 3)])
+  },
   'link Our places and Money': async () => {
     await tab(one, 'Settings'); await shot(one, 'settings'); await button(one, 'Our places and Money', false).tap(); await shot(one, 'links-locked')
     await one.getByLabel('The password you use on Our places').fill('wrong'); await button(one, 'Link it on this phone').first().tap(); await visible(one, "That isn't the right one.")

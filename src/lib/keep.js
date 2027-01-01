@@ -34,13 +34,22 @@ export function nextDue(e, today) {
 // ticking one off: a repeating one moves on to its next day, any other is done
 export const tickOff = (e, today) => (e.repeat ? { ...e, skip: [...(e.skip ? e.skip.split(',') : []), nextDue(e, today)].join(',') } : { ...e, done: e.done ? '' : String(Date.now()) })
 
+// Somebody's birthday: "sara birthday", "bday sara", "birthday event for sara". Not "birthday lunch" or "buy a gift for her birthday".
+const BDAY = /\b(?:birthday|bday|b-day)\b/i
+const ABOUT = /\b(?:party|dinner|lunch|brunch|breakfast|cake|gifts?|presents?|cards?|flowers|balloons|decorations?|surprise|trip|shopping|outfit|photos?|buy|get|order|book|plan|call|pick|bring|wrap|send|before|after)\b/i
+
 // What a line in the one-line box says beyond a day and a title: "karims birthday nov 22", "gift for rimo: headphones"
-export function kindOf(line, item, people) {
+export function kindOf(line, item, people, me = item.who) {
   const gift = line.match(/^\s*(?:add\s+)?gift(?:\s+ideas?)?(?:\s+for\s+([\p{L}']+))?\s*[:,-]?\s+(.+)$/iu)
   if (gift && !item.date) {
     const who = people.find((p) => [p.name, ...(p.aka || [])].some((n) => n.toLowerCase() === (gift[1] || '').toLowerCase()))
     return { title: gift[2][0].toUpperCase() + gift[2].slice(1), kind: 'gift', for: who ? who.name : gift[1] ? gift[1][0].toUpperCase() + gift[1].slice(1) : '', remind: '' }
   }
-  if (/\bbirthday$/i.test(item.title) && item.date && !item.start && !item.endDate) return { kind: 'birthday', repeat: 'yearly', days: '', remind: KINDS.birthday.remind }
+  if (BDAY.test(item.title) && !ABOUT.test(item.title) && item.date && !item.start && !item.endDate) {
+    // "rimo birthday": the name was read as whose event it is. It belongs in the title, and the reminder goes to whoever typed it.
+    const names = people.flatMap((p) => [p.name, ...(p.aka || [])].map((n) => [n.toLowerCase(), p.name]))
+    const said = /^(?:birthday|bday|b-day)$/i.test(item.title) && names.find(([n]) => new RegExp(`(?<![\\w])${n}(?:['’]?s)?\\s+(?:birthday|bday|b-day)\\b`, 'i').test(line))
+    return { title: said ? said[1] + "'s birthday" : item.title.replace(/^is\s+(.)/i, (_, c) => c.toUpperCase()), who: item.who === 'Together' ? item.who : me, kind: 'birthday', repeat: 'yearly', days: [], remind: KINDS.birthday.remind }
+  }
   return null
 }

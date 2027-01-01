@@ -30,7 +30,7 @@ export default function QuickAdd({ habits, slot, usual, findOld, onClose, onMore
     }
     if (two && r.split && items.length === 1) items = r.split.map((title) => ({ ...items[0], title }))
     items = items.map((item, i) => (flipped[i] && item.start ? flip(item) : item))
-    if (items.length === 1) { const k = kindOf(text, items[0], habits.people); if (k) items = [{ ...items[0], ...k }] }
+    if (items.length === 1) { const k = kindOf(text, items[0], habits.people, habits.me); if (k) items = [{ ...items[0], ...k }] }
     return { ...r, items, kind: r.kind === 'todo' && items[0]?.date ? 'event' : r.kind }
   }, [text, habits, slot, two, flipped])
 

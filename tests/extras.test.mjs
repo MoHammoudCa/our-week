@@ -1,7 +1,7 @@
 // Don't forget, calendar files, and what the links to the other two sites work out.
 import assert from 'node:assert/strict'
 import { deflateRawSync } from 'node:zlib'
-import { addDays, blank, fallsOn } from '../src/lib/events.js'
+import { addDays, blank, fallsOn, fromLine } from '../src/lib/events.js'
 import { kindOf, nextDue, tickOff } from '../src/lib/keep.js'
 import { answer, answered, costAt, matchPlace, moneyFacts, nextPayment, toAsk, visitFor } from '../src/lib/linking.js'
 import { icsTexts, readIcs, stillToCome, writeIcs } from '../src/lib/ics.js'
@@ -20,8 +20,14 @@ assert.equal(nextDue(tickOff(keep({ kind: 'renewal', date: '2027-02-14' }), '202
 assert.equal(nextDue(keep({ kind: 'subscription', date: '2026-12-31', repeat: 'monthly' }), '2027-02-01'), '2027-03-31')
 assert.equal(nextDue(keep({ kind: 'other', date: '2026-01-05', repeat: 'monthly', until: '2026-06-01' }), '2027-01-01'), '')
 const people = [{ name: 'Mhmd', aka: [] }, { name: 'Rimo', aka: ['Rim'] }], now = new Date(2026, 11, 7, 8)
-const kind = (line) => kindOf(line, parse(line, { now, me: 'Mhmd', people }).items[0], people)
-assert.deepEqual(kind('Put karims birthday on nov 22'), { kind: 'birthday', repeat: 'yearly', days: '', remind: '10080,0' })
+const kind = (line) => kindOf(line, parse(line, { now, me: 'Mhmd', people }).items[0], people, 'Mhmd')
+assert.deepEqual(kind('Put karims birthday on nov 22'), { title: 'Karims birthday', who: 'Mhmd', kind: 'birthday', repeat: 'yearly', days: [], remind: '10080,0' })
+for (const line of ['karims birthday nov 22', "Ahmad's Birthday 22/11", 'birthday of ahmad on nov 22', 'birthday ahmad nov 22', 'add birthday event for sara on march 5', 'sara bday march 5', 'bday sara 5 march', 'my birthday april 24', 'happy birthday sara march 5']) {
+  const item = parse(line, { now, me: 'Mhmd', people }).items[0], e = fromLine({ ...item, ...kind(line) })
+  assert.deepEqual([e.kind, e.repeat, e.days, e.start], ['birthday', 'yearly', '', ''], line)
+}
+for (const line of ['rimo birthday april 24', "rimo's birthday april 24", 'rim birthday 24 april']) assert.deepEqual([kind(line).title, kind(line).who], ["Rimo's birthday", 'Mhmd'], line)
+for (const line of ['birthday lunch march 5', 'buy birthday cake friday', 'get a gift for sara birthday friday']) assert.equal(kind(line), null, line)
 assert.equal(kind('karims birthday friday at 8'), null, 'a party with an hour is an event')
 assert.deepEqual(kind('gift for rim: blue headphones'), { title: 'Blue headphones', kind: 'gift', for: 'Rimo', remind: '' })
 assert.equal(kind('gift idea scarf').for, '')
