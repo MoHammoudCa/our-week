@@ -1,5 +1,6 @@
-import { palette, people, together } from './config.js'
+import { birthdayColor, palette, people, together } from './config.js'
 import { store } from './data.js'
+import { isBirthday } from './lib/keep.js'
 
 const PATHS = {
   left: <path d="M15 5l-7 7 7 7" />,
@@ -47,6 +48,13 @@ export const colorOf = (who) => {
   return palette[chosen] ? chosen : (people.find((p) => p.name === who) || together).color
 }
 export const tone = (who) => palette[colorOf(WHO.includes(who) ? who : together.name)]
+
+export const birthdayTone = () => {
+  const taken = WHO.map(colorOf)
+  return palette[[birthdayColor, ...Object.keys(palette)].find((c) => !taken.includes(c))]
+}
+// the colours an event is drawn in: whose it is, or the birthday colour
+export const toneOf = (e) => (isBirthday(e) ? birthdayTone() : tone(e.who))
 
 export function Name({ who }) {
   return <span style={{ fontWeight: 700, color: tone(who).ink }}>{who}</span>

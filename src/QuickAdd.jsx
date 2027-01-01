@@ -3,7 +3,7 @@ import { parse } from './lib/understand.js'
 import { blank, fromLine, today } from './lib/events.js'
 import { kindOf, KINDS } from './lib/keep.js'
 import { clock, dateWords, fromMinutes, minutes, repeatWords, when } from './lib/words.js'
-import { Icon, Name, Sheet, tone } from './ui.jsx'
+import { Icon, Name, Sheet, tone, toneOf } from './ui.jsx'
 
 // moves a time to the other half of the day
 const flip = (item) => {
@@ -68,7 +68,7 @@ export default function QuickAdd({ habits, slot, usual, findOld, onClose, onMore
           <div className="card preview">
             {read.items.map((item, i) => (
               <div key={i} className="row" style={{ alignItems: 'stretch' }}>
-                <span className="bar" style={{ background: tone(item.who).color }} />
+                <span className="bar" style={{ background: toneOf(item).color }} />
                 <span className="col grow">
                   <span className="title">{item.title}</span>
                   {item.date

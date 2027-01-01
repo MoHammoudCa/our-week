@@ -5,7 +5,7 @@ import { choose, refreshLinks, unlock, useLinks } from './links.js'
 import { fallsOn, today } from './lib/events.js'
 import { icsTexts, readIcs, stillToCome, writeIcs } from './lib/ics.js'
 import { dateWords, REMIND, repeatWords, when } from './lib/words.js'
-import { Back, colorOf, Go, Name, Pills, Switch, tone, WHO } from './ui.jsx'
+import { Back, birthdayTone, colorOf, Go, Name, Pills, Switch, tone, WHO } from './ui.jsx'
 import { say, session, signed } from './api.js'
 import { canNotify, fromHomeScreen, isIphone, label, subscription, turnOff, turnOn } from './push.js'
 
@@ -175,7 +175,7 @@ export function Alerts({ settings, go, onSignOut, onClose }) {
 
 export function Colors({ onClose }) {
   const [who, setWho] = useState(WHO[0])
-  const now = Object.fromEntries(WHO.map((w) => [w, colorOf(w)]))
+  const now = Object.fromEntries(WHO.map((w) => [w, colorOf(w)])), cake = birthdayTone()
   return (
     <div className="full">
       <Back title="Colours" onClose={onClose} />
@@ -193,6 +193,7 @@ export function Colors({ onClose }) {
         </div>
         <div className="card" style={{ gap: 8 }}>
           {WHO.map((w) => <div key={w} className="block" style={{ position: 'static', background: tone(w).soft, color: tone(w).ink, borderColor: tone(w).color }}><b>{w}</b><span>This is how it looks</span></div>)}
+          <div className="block" style={{ position: 'static', background: cake.soft, color: cake.ink, borderColor: cake.color }}><b>Birthdays</b><span>Always a colour none of you has</span></div>
         </div>
         <p className="small muted" style={{ padding: '0 4px' }}>A change shows on both phones.</p>
       </main>

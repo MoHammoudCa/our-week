@@ -3,12 +3,12 @@ import { addDays, day, days, today, TOGETHER } from './lib/events.js'
 import { KINDS } from './lib/keep.js'
 import { clock, dateWords, dayName, dayNumber, fromMinutes, minutes, monthWords, shortDate, WEEK, weekday, when } from './lib/words.js'
 import { people } from './config.js'
-import { Icon, Name, Pills, Round, tone, WHO } from './ui.jsx'
+import { Icon, Name, Pills, Round, tone, toneOf, WHO } from './ui.jsx'
 
 export function Row({ e, date, open }) {
   return (
     <button type="button" className="event" onClick={() => open(e, date)}>
-      <span className="bar" style={{ background: tone(e.who).color }} />
+      <span className="bar" style={{ background: toneOf(e).color }} />
       <span className="col grow">
         <span className="title">{e.title}</span>
         <span className="small muted">{!date ? (e.kind === 'gift' ? 'Gift idea' : 'No date yet') : e.kind ? KINDS[e.kind]?.name : when(e)} · <Name who={e.who} />{e.place && !e.title.toLowerCase().includes(e.place.toLowerCase()) ? ' · ' + e.place : ''}</span>
@@ -101,7 +101,7 @@ function Day({ date, events, open, addAt }) {
         ))}
         <div className="lanes">
           {placed.map(({ e, clash, top, height }) => {
-            const t = tone(e.who), at = WHO.indexOf(e.who)
+            const t = toneOf(e), at = WHO.indexOf(e.who)
             const left = e.who === TOGETHER ? 0 : at * 50
             const width = e.who === TOGETHER ? 100 : 50
             return (
@@ -146,7 +146,7 @@ function Week({ list, open, addAt, goDay }) {
           <span className="tiny">All day</span>
           {list.map((d) => (
             <div key={d.date} className="col">
-              {d.events.filter((e) => !e.start).map((e) => <button key={e.id} type="button" className="mini" style={{ background: tone(e.who).soft, color: tone(e.who).ink }} onClick={() => open(e, d.date)}>{e.title}</button>)}
+              {d.events.filter((e) => !e.start).map((e) => <button key={e.id} type="button" className="mini" style={{ background: toneOf(e).soft, color: toneOf(e).ink }} onClick={() => open(e, d.date)}>{e.title}</button>)}
             </div>
           ))}
         </div>
@@ -159,7 +159,7 @@ function Week({ list, open, addAt, goDay }) {
             <div key={d.date} className={'week-col' + (d.date === now ? ' now' : '')} style={{ left: `calc(34px + ${col} * (100% - 34px) / 7)` }}>
               {hours.map((h, i) => <button key={h} type="button" className="slot" style={{ top: i * SMALL, height: SMALL }} aria-label={`Add something on ${dateWords(d.date, true)} at ${clock(fromMinutes(h * 60))}`} onClick={() => addAt(d.date, fromMinutes(h * 60))} />)}
               {timed.map((e, i) => {
-                const clash = timed.filter((o, j) => j < i && o.start < e.end && e.start < o.end).length, t = tone(e.who)
+                const clash = timed.filter((o, j) => j < i && o.start < e.end && e.start < o.end).length, t = toneOf(e)
                 return (
                   <button key={e.id} type="button" className="mini block-mini" onClick={() => open(e, d.date)} aria-label={`${e.title}, ${when(e)}, ${e.who}`}
                     style={{ top: (minutes(e.start) - first * 60) * SMALL / 60, height: Math.max(20, (minutes(e.end) - minutes(e.start)) * SMALL / 60 - 2), left: 1 + clash * 8, background: t.soft, color: t.ink, borderColor: t.color }}>{e.title}</button>
@@ -185,7 +185,7 @@ function Month({ list, month, date, pick, open, addAt }) {
           return (
             <button key={d.date} type="button" className={(d.date.slice(0, 7) === month ? '' : 'other') + (d.date === now ? ' now' : '')} aria-pressed={d.date === date} aria-label={`${dateWords(d.date, true)}, ${words}`} onClick={() => pick(d.date)}>
               <b>{dayNumber(d.date)}</b>
-              <span className="dots">{d.events.slice(0, 4).map((e) => <i key={e.id} style={{ background: tone(e.who).color }} />)}</span>
+              <span className="dots">{d.events.slice(0, 4).map((e) => <i key={e.id} style={{ background: toneOf(e).color }} />)}</span>
             </button>
           )
         })}

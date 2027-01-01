@@ -106,6 +106,9 @@ await run(site, {
     await button(one, 'Add').tap()
     await until('the birthday is in the sheet', () => row('Sara birthday'))
     assert.deepEqual([row('Sara birthday').kind, row('Sara birthday').repeat, row('Sara birthday').date], ['birthday', 'yearly', addDays(today(), 3)])
+    const bar = async () => { await one.getByText('Sara birthday').filter({ visible: true }).first().waitFor(); return one.locator('.event', { hasText: 'Sara birthday' }).first().locator('.bar').evaluate((b) => getComputedStyle(b).backgroundColor) }
+    await tab(one, 'Calendar'); await button(one, 'Agenda').tap(); assert.equal(await bar(), 'rgb(168, 100, 0)', 'amber'); await shot(one, 'birthday-agenda')
+    await button(one, 'Week').tap(); await shot(one, 'birthday-week'); await button(one, 'Month').tap(); await shot(one, 'birthday-month'); await button(one, 'Agenda').tap()
   },
   'link Our places and Money': async () => {
     await tab(one, 'Settings'); await shot(one, 'settings'); await button(one, 'Our places and Money', false).tap(); await shot(one, 'links-locked')

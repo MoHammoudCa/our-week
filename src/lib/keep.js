@@ -38,6 +38,9 @@ export const tickOff = (e, today) => (e.repeat ? { ...e, skip: [...(e.skip ? e.s
 const BDAY = /\b(?:birthday|bday|b-day)\b/i
 const ABOUT = /\b(?:party|dinner|lunch|brunch|breakfast|cake|gifts?|presents?|cards?|flowers|balloons|decorations?|surprise|trip|shopping|outfit|photos?|buy|get|order|book|plan|call|pick|bring|wrap|send|before|after)\b/i
 
+/** A birthday, whether it was added as one or only named like one, such as those from Google Calendar. A party with an hour isn't. */
+export const isBirthday = (e) => e.kind === 'birthday' || (!e.kind && Boolean(e.date) && !e.start && !e.endDate && BDAY.test(e.title) && !ABOUT.test(e.title))
+
 // What a line in the one-line box says beyond a day and a title: "karims birthday nov 22", "gift for rimo: headphones"
 export function kindOf(line, item, people, me = item.who) {
   const gift = line.match(/^\s*(?:add\s+)?gift(?:\s+ideas?)?(?:\s+for\s+([\p{L}']+))?\s*[:,-]?\s+(.+)$/iu)
@@ -45,7 +48,7 @@ export function kindOf(line, item, people, me = item.who) {
     const who = people.find((p) => [p.name, ...(p.aka || [])].some((n) => n.toLowerCase() === (gift[1] || '').toLowerCase()))
     return { title: gift[2][0].toUpperCase() + gift[2].slice(1), kind: 'gift', for: who ? who.name : gift[1] ? gift[1][0].toUpperCase() + gift[1].slice(1) : '', remind: '' }
   }
-  if (BDAY.test(item.title) && !ABOUT.test(item.title) && item.date && !item.start && !item.endDate) {
+  if (isBirthday(item)) {
     // "rimo birthday": the name was read as whose event it is. It belongs in the title, and the reminder goes to whoever typed it.
     const names = people.flatMap((p) => [p.name, ...(p.aka || [])].map((n) => [n.toLowerCase(), p.name]))
     const said = /^(?:birthday|bday|b-day)$/i.test(item.title) && names.find(([n]) => new RegExp(`(?<![\\w])${n}(?:['’]?s)?\\s+(?:birthday|bday|b-day)\\b`, 'i').test(line))

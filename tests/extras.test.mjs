@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { deflateRawSync } from 'node:zlib'
 import { addDays, blank, fallsOn, fromLine } from '../src/lib/events.js'
-import { kindOf, nextDue, tickOff } from '../src/lib/keep.js'
+import { isBirthday, kindOf, nextDue, tickOff } from '../src/lib/keep.js'
 import { answer, answered, costAt, matchPlace, moneyFacts, nextPayment, toAsk, visitFor } from '../src/lib/linking.js'
 import { icsTexts, readIcs, stillToCome, writeIcs } from '../src/lib/ics.js'
 import { parse } from '../src/lib/understand.js'
@@ -33,6 +33,8 @@ assert.deepEqual(kind('gift for rim: blue headphones'), { title: 'Blue headphone
 assert.equal(kind('gift idea scarf').for, '')
 assert.equal(kind('buy a gift for mum'), null)
 assert.equal(kind('dinner fri 8'), null)
+assert.ok(isBirthday(keep({ title: "Ahmad's Birthday", date: '2026-11-22', repeat: 'yearly' })), 'one from Google Calendar')
+for (const o of [{ title: 'Karims birthday', start: '20:00', end: '21:00' }, { title: 'Birthday lunch' }, { title: 'Dinner' }]) assert.ok(!isBirthday(keep({ date: '2027-01-05', ...o })), o.title)
 
 // ---- Our places
 const places = [{ id: 'p1', name: 'Hayat Doner', status: 'visited' }, { id: 'p2', name: 'Al Abdallah', status: 'wishlist' }, { id: 'p3', name: 'Ahmad el Abdallah', status: 'visited' }]

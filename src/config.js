@@ -12,6 +12,8 @@ export const people = [
   { name: 'Rimo', aka: ['Rim'], color: 'coral' },
 ]
 export const together = { name: 'Together', color: 'teal' }
+// Birthdays have their own colour, whoever added them. If one of you takes it, they move to the next free one.
+export const birthdayColor = 'amber'
 
 // The colours to choose from: a strong one, a soft one for backgrounds, and one for text on the soft one.
 export const palette = {

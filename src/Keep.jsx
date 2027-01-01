@@ -4,7 +4,7 @@ import { KINDS, nextDue } from './lib/keep.js'
 import { nextPayment } from './lib/linking.js'
 import { away, dateWords, day, shortDate, weekday } from './lib/words.js'
 import { useLinks } from './links.js'
-import { Icon, Name, Pills, Round, tone } from './ui.jsx'
+import { Icon, Name, Pills, Round, toneOf } from './ui.jsx'
 
 const added = (e) => (e.added ? new Date(e.added).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : 'just now')
 
@@ -21,7 +21,7 @@ export function Due({ x, open, first }) {
   const on = day(x.date) - day(now) < 200 * 864e5 ? `${weekday(x.date)} ${shortDate(x.date)}` : dateWords(x.date, true)
   const inside = (
     <>
-      <span className="badge" style={x.e ? { background: tone(x.e.who).soft, color: tone(x.e.who).ink } : undefined}><Icon name={x.e ? KINDS[x.e.kind].icon : 'card'} /></span>
+      <span className="badge" style={x.e ? { background: toneOf(x.e).soft, color: toneOf(x.e).ink } : undefined}><Icon name={x.e ? KINDS[x.e.kind].icon : 'card'} /></span>
       <span className="col grow">
         <span className="title">{x.e ? x.e.title : x.sub.title}</span>
         <span className="small muted">{x.e ? <><Name who={x.e.who} /> · {on}</> : `From Money · $${x.sub.amount} on ${on}`}</span>

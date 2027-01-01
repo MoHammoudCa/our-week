@@ -4,7 +4,7 @@ import { KINDS, nextDue } from './lib/keep.js'
 import { answered, costAt } from './lib/linking.js'
 import { placeOf, useLinks } from './links.js'
 import { today } from './lib/events.js'
-import { Icon, Name, Round, Sheet, tone } from './ui.jsx'
+import { Icon, Name, Round, Sheet, tone, toneOf } from './ui.jsx'
 
 function Line({ icon, children }) {
   return <div className="row info"><Icon name={icon} />{children}</div>
@@ -38,7 +38,7 @@ export default function EventPage({ e, date, act, onClose }) {
         <div className="col" style={{ gap: 8 }}>
           <span className="tag" style={{ background: t.soft, color: t.ink, alignSelf: 'flex-start' }}>{e.who}</span>
           <h1 style={{ fontSize: 30 }}>{e.title}</h1>
-          {e.kind && <p className="muted">{e.kind === 'gift' ? 'Gift idea' + (e.for ? ' for ' + e.for : '') : KINDS[e.kind]?.name}</p>}
+          {e.kind && <p className="muted" style={e.kind === 'birthday' ? { color: toneOf(e).ink, fontWeight: 700 } : undefined}>{e.kind === 'gift' ? 'Gift idea' + (e.for ? ' for ' + e.for : '') : KINDS[e.kind]?.name}</p>}
         </div>
         <div className="card rows">
           {e.date
