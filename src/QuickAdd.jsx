@@ -38,7 +38,9 @@ export default function QuickAdd({ habits, slot, usual, findOld, onClose, onMore
   const save = (item) => { const e = fromLine(item); return { ...e, remind: item.remind ?? (!e.date ? '' : e.start ? usual : '0') } }
   const old = read.change && ready && read.items.length === 1 && read.items[0].date ? findOld(read.items[0]) : null
   const change = (value) => { setText(value); setFlipped({}); setTwo(false) }
-  const submit = (e) => { e.preventDefault(); if (ready) onAdd(read.items.map(save)) }
+  const addAll = () => onAdd(read.items.map(save))
+  // the keyboard's Done moves the one you have, as the big button does
+  const submit = (e) => { e.preventDefault(); if (old) onMove(old, read.items[0]); else if (ready) addAll() }
   const more = () => onMore(read.items[0]?.title ? save(read.items[0]) : blank(habits.me, slot && !slot.start ? { date: slot.date, remind: '0' } : slot ? { date: slot.date, start: slot.start, end: fromMinutes(Math.min(minutes(slot.start) + 60, 1439)) } : { date: today() }))
 
   return (
@@ -89,14 +91,16 @@ export default function QuickAdd({ habits, slot, usual, findOld, onClose, onMore
             {read.split && !two && read.items[0].date && (
               <button type="button" className="text-btn left" onClick={() => setTwo(true)}>Make it two: {read.split.join(' and ')}</button>
             )}
+            {read.odd && <p className="small muted">The app can't repeat "{read.odd}". This adds it once.</p>}
             {old && <button type="button" className="btn main" onClick={() => onMove(old, read.items[0])}>Move the {old.title} you have</button>}
             {read.change && !old && <p className="small muted">This reads like a change, but there is nothing coming up with that name. Adding it makes a new one.</p>}
           </div>
         )}
 
         <div className="row" style={{ justifyContent: 'space-between' }}>
-          <button type="button" className="text-btn" onClick={more}>{ready && !read.items[0].date && !read.items[0].kind ? 'Set a date' : 'More options'}</button>
-          <button className="btn main" style={{ minHeight: 48, padding: '0 28px' }} disabled={!ready}>Add{read.items.length > 1 ? ' both' : old ? ' as new' : ''}</button>
+          {/* the full form holds one event, so with two in the line it isn't offered */}
+          {read.items.length > 1 ? <span /> : <button type="button" className="text-btn" onClick={more}>{ready && !read.items[0].date && !read.items[0].kind ? 'Set a date' : 'More options'}</button>}
+          <button type={old ? 'button' : 'submit'} onClick={old ? addAll : undefined} className="btn main" style={{ minHeight: 48, padding: '0 28px' }} disabled={!ready}>Add{read.items.length > 1 ? ' both' : old ? ' as new' : ''}</button>
         </div>
       </form>
     </Sheet>

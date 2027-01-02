@@ -2,15 +2,12 @@
 import { useSyncExternalStore } from 'react'
 import { makeStore } from './lib/store.js'
 import { key } from './lib/quick.js'
+import { safe } from './lib/safe.js'
 import { signed } from './api.js'
 import { people, places as shortNames } from './config.js'
 import { knownPlaces } from './links.js'
 
-const storage = {
-  getItem: (k) => { try { return localStorage.getItem(k) } catch { return null } },
-  setItem: (k, v) => localStorage.setItem(k, v),
-  removeItem: (k) => { try { localStorage.removeItem(k) } catch { /* nothing kept */ } },
-}
+const storage = { getItem: safe.get, setItem: safe.set, removeItem: safe.del }
 let signedOut = () => {}
 export const whenSignedOut = (fn) => { signedOut = fn }
 export const store = makeStore({ storage, send: signed, signedOut: () => signedOut() })

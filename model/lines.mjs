@@ -30,7 +30,7 @@ export const practice = [
   ['dinner at mayrig friday 8:30', 'dinner | 2026-12-11 | 20:30-21:30 | @mayrig'],
   ['fix the car mirror', 'fix the car mirror | |'],
   ['buy a gift for mama before friday', 'buy a gift for mama before friday | |'],
-  ['project submission dec 15 11:59 pm', 'project submission | 2026-12-15 | 23:59-23:59'],
+  ['project submission dec 15 11:59 pm', 'project submission | 2026-12-15 | 23:58-23:59'],
   ['mama birthday 3 january', 'mama birthday | 2027-01-03 | all day'],
   ['friday night sahra at 9', 'sahra | 2026-12-11 | 21:00-22:00'],
   ['the one with the lawyer moves to 3pm thursday', 'the one with the lawyer | 2026-12-10 | 15:00-16:00 | change'],

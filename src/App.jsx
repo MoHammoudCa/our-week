@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { people, sheetUrl } from './config.js'
 import { call, keep, say, session } from './api.js'
 import { habits as habitsOf, store, useCalendar, whenSignedOut } from './data.js'
@@ -9,7 +10,7 @@ import { key } from './lib/quick.js'
 import { dateWords, fromMinutes, minutes } from './lib/words.js'
 import { forgetLinks, logVisit, refreshLinks, useLinks } from './links.js'
 import { Icon, tone } from './ui.jsx'
-import { mend } from './push.js'
+import { mend, turnOff } from './push.js'
 import Calendar from './Calendar.jsx'
 import QuickAdd from './QuickAdd.jsx'
 import EventForm from './EventForm.jsx'
@@ -78,7 +79,7 @@ function SignIn({ onDone }) {
 
 const TABS = [['calendar', 'Calendar', 'cal'], ['keep', "Don't forget", 'mark'], ['search', 'Search', 'search'], ['settings', 'Settings', 'gear']]
 
-function Inside({ onSignOut }) {
+function Inside({ onSignOut, signOut }) {
   const me = session().who
   const calendar = useCalendar()
   const links = useLinks()
@@ -95,6 +96,8 @@ function Inside({ onSignOut }) {
   const swap = (item) => setOpen((o) => [...o.slice(0, -1), item])
   const back = (n = 1) => window.history.go(-n)
   useEffect(() => {
+    // reloaded with a page open: that page is gone, so counting starts again here
+    window.history.replaceState({ depth: 0 }, '')
     const pop = (e) => { depth.current = Math.max(0, Math.min(depth.current, e.state?.depth || 0)); setOpen((o) => o.slice(0, depth.current)) }
     window.addEventListener('popstate', pop)
     return () => window.removeEventListener('popstate', pop)
@@ -118,6 +121,8 @@ function Inside({ onSignOut }) {
     document.addEventListener('visibilitychange', look)
     return () => document.removeEventListener('visibilitychange', look)
   }, [say])
+  // a change that the sheet wouldn't take has to be said where you are, not only in Settings
+  useEffect(() => { if (calendar.refused) say(`The sheet didn't take ${calendar.refused === 1 ? 'that change' : 'those changes'}, so it wasn't saved. Try again.`) }, [calendar.refused, say])
   useEffect(() => {
     if (!toast) return undefined
     const t = setTimeout(() => setToast(null), 6000)
@@ -156,8 +161,8 @@ function Inside({ onSignOut }) {
     if (what === 'edit') {
       const draft = scope === 'one' ? { ...e, ...single, date } : scope === 'after' ? { ...e, date } : { ...e }
       show({ kind: e.kind ? 'keep' : 'form', heading: 'Change it', draft, once: scope === 'one', save: (out) => {
-        if (scope === 'one') store.putAll([without(e, date), { ...out, ...single, id: newId() }])
-        else if (scope === 'after') store.putAll([endBefore(e, date), { ...out, id: newId(), skip: '' }])
+        if (scope === 'one') store.putAll([without(e, date), { ...out, ...single, id: newId(), went: '' }])
+        else if (scope === 'after') store.putAll([endBefore(e, date), { ...out, id: newId(), skip: out.repeat ? e.skip.split(',').filter((d) => d > out.date).join(',') : '', went: '' }])
         else store.put(out)
         back(2)
         say('Saved')
@@ -169,7 +174,7 @@ function Inside({ onSignOut }) {
       if (scope !== 'all') back()
       say('Deleted', () => store.put(e))
     } else if (what === 'again') {
-      show({ kind: 'form', heading: 'Do this again', draft: { ...e, ...single, id: newId(), date: addDays(date || today(), 7), endDate: '' }, save: (out) => { store.put(out); back(2); say('Added') } })
+      show({ kind: 'form', heading: 'Do this again', draft: { ...e, ...single, id: newId(), date: addDays(date || today(), 7), endDate: '', went: '' }, save: (out) => { store.put(out); back(2); say('Added') } })
     } else if (what === 'tick') {
       store.put(tickOff(e, today()))
       back()
@@ -194,7 +199,8 @@ function Inside({ onSignOut }) {
   function moveOld(e, item) {
     const length = e.start ? minutes(e.end) - minutes(e.start) : 60
     const start = item.start || e.start
-    const time = start ? { start, end: fromMinutes(Math.min(minutes(start) + length, 1439)), endDate: '' } : {}
+    // a trip of several days keeps its length
+    const time = start ? { start, end: fromMinutes(Math.min(minutes(start) + length, 1439)), endDate: '' } : e.endDate ? { endDate: item.repeat ? '' : item.endDate || addDays(item.date, Math.round((day(e.endDate) - day(e.date)) / 864e5)) } : { endDate: item.repeat ? '' : item.endDate || '' }
     let out
     if (!e.repeat) out = [{ ...e, ...time, date: item.date, ...(item.repeat ? { repeat: item.repeat, days: item.days.join(','), until: item.until } : {}) }]
     else {
@@ -238,7 +244,7 @@ function Inside({ onSignOut }) {
         />
       </div>
       <div className="tab" hidden={covered || tab !== 'search'}><Search events={calendar.events} open={openIt} /></div>
-      {!covered && tab === 'settings' && <div className="tab"><Settings calendar={calendar} go={(kind) => show({ kind })} onSignOut={onSignOut} /></div>}
+      {!covered && tab === 'settings' && <div className="tab"><Settings calendar={calendar} go={(kind) => show({ kind })} onSignOut={signOut} /></div>}
       {top?.kind === 'quick' && <QuickAdd habits={habits} slot={top.slot} usual={usual} findOld={findOld} onMove={moveOld} onClose={() => back()} onAdd={add} onMore={(draft) => swap(draft.kind ? keepForm(draft, draft.kind === 'gift' ? 'Gift idea' : "Don't forget") : form(draft, draft.title ? 'Add it' : 'New event'))} />}
       {top?.kind === 'event' && shown && <EventPage e={shown} date={top.date} onClose={() => back()} act={(what, scope) => act(shown, top.date, what, scope)} />}
       {top?.kind === 'form' && <EventForm draft={top.draft} heading={top.heading} once={top.once} places={habits.places} onSave={top.save} onCancel={() => back()} />}
@@ -274,7 +280,13 @@ function Inside({ onSignOut }) {
 export default function App() {
   const [inside, setInside] = useState(() => Boolean(session()))
   // signing out, by choice or because the password changed, leaves nothing of the calendar on this phone
-  const leave = useCallback(() => { store.clear(); forgetLinks(); keep(null); setInside(false) }, [])
+  const leave = useCallback(async () => {
+    flushSync(() => setInside(null))   // the screens go first: they need to know who is signed in
+    store.clear(); forgetLinks(); await Promise.race([keep(null), new Promise((done) => setTimeout(done, 1000))])
+    setInside(false)
+  }, [])
+  // by choice, this phone also stops getting notifications. That needs the sign-in, so it goes first, but never holds the door for long.
+  const signOut = useCallback(async () => { await Promise.race([turnOff(), new Promise((done) => setTimeout(done, 4000))]).catch(() => {}); leave() }, [leave])
   useEffect(() => { whenSignedOut(leave) }, [leave])
   if (!sheetUrl) {
     return (
@@ -287,5 +299,6 @@ export default function App() {
       </div>
     )
   }
-  return inside ? <Inside onSignOut={leave} /> : <SignIn onDone={() => setInside(true)} />
+  if (inside === null) return null
+  return inside ? <Inside onSignOut={leave} signOut={signOut} /> : <SignIn onDone={() => setInside(true)} />
 }

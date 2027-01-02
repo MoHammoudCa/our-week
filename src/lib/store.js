@@ -18,8 +18,13 @@ export function makeStore({ storage, send, signedOut = () => {} }) {
 
   const queue = (op) => { state.queue = state.queue.filter((o) => o.id !== op.id).concat(op) }
 
-  async function sync() {
-    if (busy) { again = true; return }
+  // asked while one is under way: answers when that one, and the one it starts after it, are done
+  let running = null
+  function sync() {
+    if (busy) { again = true; return running }
+    return (running = exchange())
+  }
+  async function exchange() {
     busy = true
     const sending = state.queue.slice(0, BATCH)
     try {

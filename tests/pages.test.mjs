@@ -198,6 +198,32 @@ await run(site, {
     await button(page, 'To me, now').tap(); await until('a test goes out', () => g.rows('Tests').at(-1)[5] === '1 sent')
     await page.goBack(); await visible(page, 'On for this phone'); await button(page, 'Turn off').tap(); await button(page, 'Turn on notifications').waitFor()
     await page.reload(); await visible(page, 'Dinner'); await page.waitForTimeout(600); assert.equal(devices().length, 0, 'turned off stays off')
+    await tab(page, 'Settings'); await button(page, 'Notifications', false).first().tap(); await button(page, 'Turn on notifications').tap(); await until('on again', () => devices().length === 1); await page.goBack()
+    await button(page, 'Sign out').tap(); await visible(page, 'Who are you?'); assert.equal(devices().length, 0, 'signing out stops them')
+  },
+  'changing the days from one on keeps the deleted ones deleted': async () => {
+    const page = await site.phone(), id = 'skip-0001', start = addDays(today(), 1), gone = addDays(today(), 4), at = addDays(today(), 2)
+    await signIn(page, him, password); await visible(page, 'Dinner')
+    const token = await page.evaluate(() => JSON.parse(localStorage.getItem('ourweek.session')).token)
+    g.raw({ action: 'sync', token, since: 0, ops: [blank(him, { id, title: 'Pills', date: start, start: '09:00', end: '09:30', repeat: 'daily', skip: gone }), blank(him, { id: 'trip-0001', title: 'Chalet stay', date: addDays(today(), 10), endDate: addDays(today(), 12), remind: '' })] })
+    await page.goto('about:blank'); await page.goto(site.site + '#' + encodeURIComponent(`event/${id}/${at}`))
+    await button(page, 'Change it').tap(); await button(page, 'This one and the ones after').tap(); await page.getByRole('combobox', { name: 'Place' }).fill('Home'); await button(page, 'Save').tap()
+    await until('the new half is in', () => g.rows('Events').some((r) => r[1] === 'Pills' && r[11] === 'Home'))
+    assert.equal(g.rows('Events').find((r) => r[1] === 'Pills' && r[11] === 'Home')[10], gone)
+    // a trip of three days that moves stays three days long
+    await button(page, 'Add something').filter({ visible: true }).last().tap(); await page.getByLabel('Type it in one line').fill(`move chalet stay to ${Number(addDays(today(), 20).slice(8))}/${Number(addDays(today(), 20).slice(5, 7))}`)
+    await button(page, 'Move the Chalet stay you have').waitFor(); await page.getByLabel('Type it in one line').press('Enter')
+    await until('it moved', () => g.rows('Events').find((r) => r[0] === 'trip-0001')[3] === addDays(today(), 20)); assert.equal(g.rows('Events').find((r) => r[0] === 'trip-0001')[4], addDays(today(), 22))
+  },
+  'a phone with no room left still stays signed in and keeps what you add': async () => {
+    const page = await site.phone()
+    await page.goto(site.site)
+    await page.evaluate(() => { let size = 1 << 20; for (let i = 0; size > 1; i++) { try { localStorage.setItem('other' + i, 'x'.repeat(size)) } catch { size >>= 1 } } })
+    await signIn(page, him, password); await visible(page, 'Dinner')
+    await page.context().setOffline(true); await type(page, 'full phone test tomorrow at 5'); await visible(page, 'Full phone test'); await page.waitForTimeout(300)
+    await page.context().setOffline(false); await page.reload(); await visible(page, 'Full phone test')
+    await until('it reached the sheet', () => row('Full phone test'))
+    await tab(page, 'Settings'); await button(page, 'Sign out').tap(); await visible(page, 'Who are you?'); await page.reload(); await visible(page, 'Who are you?')
   },
   'signing out leaves nothing on the phone': async () => {
     await tab(one, 'Settings'); await button(one, 'Sign out').tap(); await visible(one, 'Who are you?')

@@ -1,13 +1,14 @@
 // Talking to the sheet's script, and remembering who is signed in on this phone.
 import { sheetUrl } from './config.js'
+import { safe } from './lib/safe.js'
 
 const KEY = 'ourweek.session'
 
 export function session() {
-  try { return JSON.parse(localStorage.getItem(KEY) || 'null') } catch { return null }
+  try { return JSON.parse(safe.get(KEY) || 'null') } catch { return null }
 }
 export function keep(s) {
-  try { s ? localStorage.setItem(KEY, JSON.stringify(s)) : localStorage.removeItem(KEY) } catch { /* private mode */ }
+  return s ? safe.set(KEY, JSON.stringify(s)) : safe.del(KEY)
 }
 
 const WORDS = {

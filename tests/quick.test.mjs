@@ -113,6 +113,26 @@ assert.equal(next(2026, 11, 24, 'x Next Thursday'), '2026-12-03')
 assert.equal(next(2026, 11, 24, 'x Next friday'), '2026-12-04')
 assert.equal(next(2026, 8, 10, 'x next Wednesday'), '2026-08-19', 'the one that meant the 12th')
 
+// lines that came out wrong in the check of 2 January 2027
+const settled = (line) => { const r = model(line, { now: new Date(2027, 0, 2, 2, 5), me: 'Mhmd', people, places: [{ name: 'Der al zahrani' }] }), i = r.items[0]; return [show(i), i.who, r.odd].filter(Boolean).join(' | ') }
+if (!alone) for (const [line, want] of Object.entries({
+  'dinner for both friday 8': 'Dinner | 2027-01-08 | 20:00-21:00 | Together',
+  'ali birthday for both oct 9': 'Ali birthday | 2027-10-09 | all day | Together',
+  'dentist for rimo tuesday 10 am': 'Dentist | 2027-01-05 | 10:00-11:00 | Rimo',
+  'buy flowers for rimo friday': 'Buy flowers for rimo | 2027-01-08 | all day | Mhmd',
+  'lunch with both families sunday 2': 'Lunch with both families | 2027-01-03 | 14:00-15:00 | Mhmd',
+  'gym every mon wed fri 7am': 'Gym | 2027-01-04 | 07:00-08:00 | weekly 1,3,5 | Mhmd',
+  'car service every 6 months': 'Car service | 2027-01-02 | all day | 6months | Mhmd',
+  'haircut every 2 weeks friday 5': 'Haircut | 2027-01-08 | 17:00-18:00 | Mhmd | every 2 weeks',
+  'party friday 10pm to 2am': 'Party | 2027-01-08 | 22:00-23:59 | Mhmd',
+  'movie friday at 11:59 pm': 'Movie | 2027-01-08 | 23:58-23:59 | Mhmd',
+  'flight friday 06:00': 'Flight | 2027-01-08 | 06:00-07:00 | Mhmd',
+  'wedding 2027-06-12': 'Wedding | 2027-06-12 | all day | Mhmd',
+  'trip from 10 feb until 14 feb': 'Trip | 2027-02-10..2027-02-14 | all day | Mhmd',
+  '3aza der al zahrani today 3': '3aza | 2027-01-02 | 15:00-16:00 | Mhmd',
+  'check oven in 30 min': 'Check oven | 2027-01-02 | 02:35-03:35 | Mhmd',
+})) assert.equal(settled(line), want, line)
+
 // a bare hour
 const hour = (line, more) => read(line, more).items[0]
 assert.equal(hour('lunch tomorrow at 12').start, '12:00')

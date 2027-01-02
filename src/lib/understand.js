@@ -1,6 +1,6 @@
 // The one-line box. The trained model says what each word is; plain code turns those words into a date and a time.
 // quick.js, the older set of rules, steps in when the model isn't sure.
-import { build, dayless, nice, parse as rules, tidy } from './quick.js'
+import { build, dayless, iso, nice, parse as rules, tidy } from './quick.js'
 import { mark, meaning, tokenize } from './tokens.js'
 import { tag } from './tagger.js'
 
@@ -104,8 +104,69 @@ const LEAD = /^(?:at|in|@|on|to|the|3and|3al|3a)$/
 const WHEN = /^(?:from|next|this|half|past|quarter|like|around|about|starts?|between|until|till|after|before|days?|weeks?|weekend|mins?|minutes?|hours?|hour|hrs?|noss?|rob3|ella|nhar|ba3e?d|leil|just|only|two|three|four|five)$/
 const SURE = 0.5   // under this, the rules decide
 
-/** Same options and same answer as parse() in quick.js, plus how: 'model' or 'rules'. */
+// ---- what has only one meaning is settled before the model sees the line ----
+
+const DAY = '(?:sun|mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?)(?:day)?s?'
+const DATE = `(?:\\d{1,2}(?:st|nd|rd|th)?\\s+(?:${MO.join('|')})[a-z]*|(?:${MO.join('|')})[a-z]*\\s+\\d{1,2}(?:st|nd|rd|th)?)`
+const MANY = { two: 2, three: 3, four: 4, six: 6, twelve: 12, other: 2 }
+const ERRAND = /^(?:(?:add|put|please|plz|remind|me|to|need|want)\s+)*(?:buy|get|bring|make|pay|order|send|wrap|pick|cook|find|book|call|ask|gift|gifts|present|surprise|print|fix|take|return|prepare|flowers|cake)\b/i
+// what may follow "for both" or "for rimo" when it says whose it is: nothing, a day or a time
+const followed = (rest) => { const w = rest.trim().toLowerCase().split(/\s+/)[0]; return !w || /^(?:\d|@|,)/.test(w) || /^(?:at|on|in|from|next|this|every|until|till)$/.test(w) || Boolean(meaning(w)) }
+
+function settle(line, people, now) {
+  let text = String(line || '').replace(/\s+/g, ' ').trim()
+  const said = { who: '', repeat: '', days: null, odd: '' }
+  text = text.replace(/\b(20\d\d)-(\d\d?)-(\d\d?)\b/g, (_, y, m, d) => `${+d}/${+m}/${y}`)
+  // "06:00" is how a 24-hour clock writes the morning
+  text = text.replace(/(?<![\d:])0([1-9]):(\d\d)(?![\d:])(?!\s*[ap]\.?m)/gi, '$1:$2 am')
+  text = text.replace(new RegExp(`(?:\\bfrom\\s+)?\\b(${DATE})\\s+(?:until|till|til)\\s+(${DATE})\\b`, 'i'), '$1 to $2')
+  text = text.replace(/\bin (an?|one|two|three|\d{1,3}) ?(hours?|hrs?|h|minutes?|mins?)\b/i, (all, n, unit) => {
+    const t = new Date(now.getTime() + (+n || COUNT[n.toLowerCase()]) * (/^h/i.test(unit) ? 60 : 1) * 60000), same = iso(t) === iso(now)
+    if (!same && iso(t) !== iso(new Date(now.getTime() + 864e5))) return all
+    return `${same ? 'today' : 'tomorrow'} at ${t.getHours() % 12 || 12}:${String(t.getMinutes()).padStart(2, '0')} ${t.getHours() < 12 ? 'am' : 'pm'}`
+  })
+  text = text.replace(/\s*\bevery (\d{1,2}|two|three|four|six|twelve|other) (day|week|month|year)s?\b/i, (all, n, unit) => {
+    const many = +n || MANY[n.toLowerCase()], u = unit.toLowerCase()
+    const known = { month: { 1: 'monthly', 3: '3months', 6: '6months', 12: 'yearly' }, year: { 1: 'yearly' }, week: { 1: 'weekly' }, day: { 1: 'daily', 7: 'weekly' } }[u][many]
+    if (known) said.repeat = known; else said.odd = all.trim()
+    return ''
+  })
+  // "every mon wed fri": a list of days needs no commas
+  text = text.replace(new RegExp(`\\s*\\b(?:every|each)\\s+(${DAY}(?:(?:\\s*(?:,|&|and)\\s*|\\s+)${DAY}\\b)+)`, 'i'), (all, list, at, whole) => {
+    // "every tuesday and friday 9:30" after another time is two events, which the model reads
+    if (/\d/.test(whole.slice(0, at))) return all
+    said.repeat = 'weekly'; said.days = [...new Set(list.toLowerCase().match(new RegExp(DAY, 'g')).map((w) => NO[meaning(w)?.[1]]).filter((n) => n != null))].sort()
+    return ''
+  })
+  // whose it is, said at the end of the title: "ali birthday for both", "dentist for rimo tuesday"
+  text = text.replace(/\s*\bfor (?:both(?: of us)?|us both|us two|the two of us)\b(.*)$/i, (all, rest) => { if (!followed(rest)) return all; said.who = 'Together'; return rest })
+  if (!said.who && !ERRAND.test(text)) {
+    for (const p of people) for (const n of [p.name, ...(p.aka || [])]) {
+      text = text.replace(new RegExp(`(\\S)\\s+for ${n}\\b(.*)$`, 'i'), (all, before, rest) => { if (said.who || !followed(rest)) return all; said.who = p.name; return before + rest })
+    }
+  }
+  return { text: text.replace(/\s+/g, ' ').trim(), said }
+}
+
+/** Same options and same answer as parse() in quick.js, plus how: 'model' or 'rules', and odd: a repeat the app doesn't have. */
 export function parse(line, o = {}) {
+  const now = o.now || new Date(), { text, said } = settle(line, o.people || [], now)
+  const r = read(text, { ...o, now })
+  for (const i of r.items) {
+    if (said.who) i.who = said.who
+    if (!said.repeat) continue
+    i.repeat = said.repeat
+    if (!i.date) i.date = iso(now)
+    i.endDate = ''
+    if (said.repeat === 'weekly') {
+      i.days = said.days || [new Date(i.date + 'T12:00').getDay()]
+      for (let n = 0; n < 7 && !i.days.includes(new Date(i.date + 'T12:00').getDay()); n++) { const d = new Date(i.date + 'T12:00'); d.setDate(d.getDate() + 1); i.date = iso(d) }
+    } else i.days = []
+  }
+  return { ...r, kind: r.kind === 'todo' && r.items[0]?.date ? 'event' : r.kind, bare: r.bare && !said.repeat, odd: said.odd }
+}
+
+function read(line, o) {
   const { now = new Date(), me = '', people = [], places = [], learned = {} } = o
   const old = () => ({ ...rules(line, o), how: 'rules' })
   let text = String(line || '').replace(/\s+/g, ' ').trim()
@@ -127,6 +188,8 @@ export function parse(line, o = {}) {
     const lost = (tags[i] === 'O' && !FILLER.has(t.low) && /[^\W_]|[^\x00-\x7f]/.test(t.low)) || (tags[i] === 'N' && !marks[i].name) ||
       (/^[DHL]$/.test(tags[i]) && t.low.length > 3 && !/\d/.test(t.low) && !meaning(t.low) && !WHEN.test(t.low))
     if (lost) tags[i] = tags[i - 1] === 'P' ? 'P' : 'T'
+    // "3aza" is a word that starts with a number, not a time
+    else if (/^[DHL]$/.test(tags[i]) && /^\d[a-z]{2,}/.test(t.low) && !/^\d+(?:st|nd|rd|th|am|pm|m|mins?|minutes?|hrs?|hours?)\b/.test(t.low) && !meaning(t.low) && !WHEN.test(t.low) && !LEAD.test(t.low)) tags[i] = 'T'
   })
 
   // "bring rimo flowers" is a thing to do: a name means the two of you only after "with", "and" and the like
@@ -164,8 +227,10 @@ export function parse(line, o = {}) {
     }
     const w = g.filter((i) => tags[i] === 'W')
     if (w.some((i) => tokens[i].low === 'together' || tokens[i].low === 'both' || (marks[i].name && nameOf(tokens[i].low) !== whose))) together = true
+    const known = g.filter((i) => tags[i] === 'P').map((i) => marks[i].place).find(Boolean)
+    // next to a place you've used, a word that isn't part of its name belongs to the title
+    if (known) g.forEach((i) => { if (tags[i] === 'P' && !marks[i].place && !LEAD.test(tokens[i].low)) tags[i] = 'T' })
     const spot = g.filter((i) => tags[i] === 'P')
-    const known = spot.map((i) => marks[i].place).find(Boolean)
     // "aub alumni" and "sobheye 3and teta" are titles. A place you've never used counts only after "at" or "in".
     const inTitle = !known && spot.length > 0 && !/^(?:at|in|@)$/.test(tokens[spot[0]].low)
     if (inTitle) spot.splice(0).forEach((i) => { tags[i] = 'T' })

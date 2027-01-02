@@ -1,6 +1,7 @@
 // Turning notifications on and off for this phone.
 import { signed } from './api.js'
 import { sheetUrl } from './config.js'
+import { safe } from './lib/safe.js'
 
 const ua = navigator.userAgent
 export const isIphone = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
@@ -33,12 +34,12 @@ export async function turnOn(pushKey) {
   if (old) await old.unsubscribe()
   const sub = (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(pushKey) })).toJSON()
   const r = await signed({ action: 'device', sub, label })
-  try { localStorage.setItem(WANTED, r.device) } catch { /* storage full: it works, but can't mend itself */ }
+  safe.set(WANTED, r.device)
 }
 
 export async function turnOff() {
-  const sub = await subscription(), id = sub ? await idOf(sub) : localStorage.getItem(WANTED)
-  localStorage.removeItem(WANTED)
+  const sub = await subscription(), id = sub ? await idOf(sub) : safe.get(WANTED)
+  safe.del(WANTED)
   if (sub) await sub.unsubscribe()
   if (id) await signed({ action: 'forget', device: id })
 }
@@ -61,7 +62,7 @@ export async function isOn(status) {
 // here and not turned off, this turns them on again. Answers 'blocked' when the phone itself no longer allows them.
 let mending = null
 export function mend() {
-  if (!canNotify || !localStorage.getItem(WANTED)) return Promise.resolve('')
+  if (!canNotify || !safe.get(WANTED)) return Promise.resolve('')
   if (Notification.permission !== 'granted') return Promise.resolve('blocked')
   mending ||= (async () => {
     const status = await signed({ action: 'status' })

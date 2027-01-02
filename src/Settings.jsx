@@ -7,6 +7,7 @@ import { icsTexts, readIcs, stillToCome, writeIcs } from './lib/ics.js'
 import { dateWords, REMIND, repeatWords, when } from './lib/words.js'
 import { Back, birthdayTone, colorOf, Go, Name, Pills, Switch, tone, WHO } from './ui.jsx'
 import { say, session, signed } from './api.js'
+import { safe } from './lib/safe.js'
 import { canNotify, fromHomeScreen, isIphone, isOn, mend, turnOff, turnOn } from './push.js'
 
 const clock = (ms) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', second: '2-digit' })
@@ -323,7 +324,7 @@ export function Move({ events, me, onAdd, onClose }) {
 export function Tests({ onSignOut, onClose }) {
   const { status, error, setError, refresh } = useStatus(onSignOut, true)
   const [sending, setSending] = useState('')
-  const mine = localStorage.getItem('ourweek.device')
+  const mine = safe.get('ourweek.device')
   async function send(to, delay) {
     setSending(to + delay); setError('')
     try { await signed({ action: 'test', to, delay }); await refresh() } catch (err) { setError(say(err.message)) }

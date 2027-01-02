@@ -19,6 +19,8 @@ export function Row({ e, date, open }) {
 
 function Agenda({ list, weeks, more, open, add, ask }) {
   const now = today()
+  // whole days first: the day the clocks change is an hour short
+  const weekOf = (date) => Math.floor(Math.round((day(date) - day(now)) / 864e5) / 7)
   const shown = list.filter((d) => d.events.length || d.date === now)
   const empty = list.every((d) => !d.events.length)
   if (empty && weeks === 1) {
@@ -37,8 +39,8 @@ function Agenda({ list, weeks, more, open, add, ask }) {
       {ask}
       {shown.map((d, i) => {
         // a small heading where a new week starts
-        const week = Math.floor((new Date(d.date + 'T12:00') - new Date(now + 'T12:00')) / 6048e5)
-        const before = i ? Math.floor((new Date(shown[i - 1].date + 'T12:00') - new Date(now + 'T12:00')) / 6048e5) : 0
+        const week = weekOf(d.date)
+        const before = i ? weekOf(shown[i - 1].date) : 0
         return (
           <div key={d.date} className="stack">
             {week !== before && <h2>{week === 1 ? 'Next week' : `From ${dateWords(addDays(now, week * 7), true)}`}</h2>}
@@ -78,7 +80,7 @@ function Day({ date, events, open, addAt }) {
   const placed = useMemo(() => {
     const side = (e) => (e.who === TOGETHER ? 'both' : e.who)
     return timed.map((e, i) => {
-      const clash = timed.filter((o, j) => o !== e && (side(o) === side(e)) && o.start < e.end && e.start < o.end && (o.start < e.start || (o.start === e.start && j < i))).length
+      const clash = timed.filter((o, j) => o !== e && (side(o) === side(e) || side(o) === 'both' || side(e) === 'both') && o.start < e.end && e.start < o.end && (o.start < e.start || (o.start === e.start && j < i))).length
       return { e, clash, top: (minutes(e.start) - first * 60) * HOUR / 60, height: Math.max(30, (minutes(e.end) - minutes(e.start)) * HOUR / 60 - 3) }
     })
   }, [events, first])   // eslint-disable-line react-hooks/exhaustive-deps

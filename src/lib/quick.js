@@ -195,8 +195,10 @@ export function build(f, prev, o) {
         }
       } else end = [twelve, twelve + 720].find((x) => x > start) ?? 1439
     } else end = start + (f.dur || 60)
+    start = Math.min(start, 1438)   // 11:59 PM would leave no room for an end
+    // "10 pm to 2 am" runs past midnight, and an event belongs to one day: it stops at the end of it
+    if (end <= start) end = f.end && end < 720 ? 1439 : start + 60
     end = Math.min(end, 1439)
-    if (end <= start) end = Math.min(start + 60, 1439)
   }
 
   const dayOfMonth = (n) => {

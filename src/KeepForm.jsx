@@ -19,7 +19,9 @@ export default function KeepForm({ draft, heading, onSave, onCancel }) {
   function submit(ev) {
     ev.preventDefault()
     if (!e.title.trim()) return setError('Give it a name first.')
-    onSave({ ...e, title: e.title.trim(), for: other ? other.name : e.for.trim(), skip: e.repeat && e.repeat === draft.repeat && e.date === draft.date ? e.skip : '', ...(gift ? { date: '', repeat: '', remind: '' } : {}) })
+    // ticked off once and given a new day: it's waiting again
+    const same = e.repeat === draft.repeat && e.date === draft.date
+    onSave({ ...e, title: e.title.trim(), done: same || gift ? e.done : '', for: other ? other.name : e.for.trim(), skip: e.repeat && e.repeat === draft.repeat && e.date === draft.date ? e.skip : '', ...(gift ? { date: '', repeat: '', remind: '' } : {}) })
   }
 
   return (

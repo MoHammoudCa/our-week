@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { today } from './lib/events.js'
-import { KINDS, nextDue } from './lib/keep.js'
+import { isBirthday, KINDS, nextDue } from './lib/keep.js'
 import { nextPayment } from './lib/linking.js'
 import { away, dateWords, day, shortDate, weekday } from './lib/words.js'
 import { useLinks } from './links.js'
@@ -10,7 +10,8 @@ const added = (e) => (e.added ? new Date(e.added).toLocaleDateString('en-GB', { 
 
 // what is due next, with the monthly payments from Money among them
 export function dueList(events, links, now = today()) {
-  const own = events.filter((e) => e.kind && e.kind !== 'gift').map((e) => ({ e, date: nextDue(e, now) })).filter((x) => x.date)
+  // a yearly birthday that came from Google Calendar belongs here too
+  const own = events.map((e) => (!e.kind && e.repeat === 'yearly' && isBirthday(e) ? { ...e, kind: 'birthday' } : e)).filter((e) => e.kind && e.kind !== 'gift').map((e) => ({ e, date: nextDue(e, now) })).filter((x) => x.date)
   const subs = links.on.subs ? links.subs.map((s) => ({ sub: s, date: nextPayment(s.day, now) })) : []
   return [...own, ...subs].sort((a, b) => a.date.localeCompare(b.date))
 }
