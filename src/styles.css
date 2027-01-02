@@ -77,6 +77,10 @@ h2 { margin-top: 6px; }
 .bar { width: 4px; border-radius: 2px; flex: none; }
 .title { font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
 .struck { text-decoration: line-through; color: var(--muted); }
+/* cancelled: still there, crossed out and quiet */
+.event.off .title, .block.off b, .mini.off { text-decoration: line-through; }
+.event.off .title { color: var(--muted); }
+.event.off .bar, .block.off, .mini.off { opacity: 0.6; }
 .empty { padding: 56px 8px 0; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
 .empty .btn { margin-top: 10px; align-self: stretch; }
 .mark.soft { background: var(--soft); color: var(--deep); }

@@ -166,6 +166,19 @@ await run(site, {
   'delete, and undo': async () => {
     await one.getByText('Gym').filter({ visible: true }).first().tap(); await button(one, 'Delete it').tap(); await until('deleted', () => !row('Gym')); await button(one, 'Undo').tap(); await until('back', () => row('Gym')); await visible(one, 'Gym')
   },
+  'cancel one, and put it back': async () => {
+    const gym = () => one.locator('.event', { hasText: 'Gym' }).filter({ visible: true }).first()
+    await gym().tap(); await shot(one, 'event-plain'); await button(one, 'Mark as cancelled').tap()
+    await until('in the sheet', () => g.rows('Events').find((r) => r[1] === 'Gym' && !r[18])[10] === row('Gym').date)
+    await visible(one, 'Cancelled · '); assert.equal(await gym().locator('.title').evaluate((t) => getComputedStyle(t).textDecorationLine), 'line-through'); await shot(one, 'cancelled-agenda')
+    for (const view of ['Day', 'Week', 'Month']) { await button(one, view).tap(); await shot(one, 'cancelled-' + view.toLowerCase()) }
+    await button(one, 'Agenda').tap(); await one.reload(); await visible(one, 'Cancelled · ')
+    await gym().tap(); await shot(one, 'cancelled-event'); await button(one, 'Not cancelled after all').tap()
+    await until('back on', () => !row('Gym').repeat); await one.getByText('Cancelled · ').waitFor({ state: 'detached' })
+    await one.locator('.event', { hasText: 'Volleyball' }).filter({ visible: true }).first().tap(); await button(one, 'Cancel only', false).tap()
+    await until('only that day', () => /^\d{4}-\d\d-\d\d$/.test(g.rows('Events').find((r) => r[1] === 'Volleyball' && !r[18])[10])); await button(one, 'Undo').tap()
+    await until('undone', () => !g.rows('Events').find((r) => r[1] === 'Volleyball' && !r[18])[10])
+  },
   // Google closes the phone's address by itself, and the phone goes on handing out the dead one
   'notifications come back by themselves': async () => {
     const page = await site.phone(), closed = new Set(), devices = () => g.rows('Devices').filter((r) => r[1] === him)

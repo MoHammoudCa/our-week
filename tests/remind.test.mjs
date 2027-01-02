@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { createDecipheriv, createECDH, createHmac, randomBytes } from 'node:crypto'
 import { fakeGoogle } from './fake-google.mjs'
-import { addDays, blank, fallsOn } from '../src/lib/events.js'
+import { addDays, blank, fallsOn, setOff, toSheet } from '../src/lib/events.js'
 
 const password = 'only-for-the-tests'
 function phone(endpoint) {
@@ -153,6 +153,15 @@ for (const late of [0, 55000, 118000]) {
   assert.deepEqual(s.texts(), ['Rimo: Mhmd changed 30 things you do together | '], 'many at once is one notice')
   s.g.answer(() => { throw new Error('no network') })
   assert.ok(s.sync('Mhmd', [dinner]).ok, 'the change is saved even when the notice fails')
+}
+
+// ---- cancelled: one notice, and then no reminder
+{
+  const s = start('2027-01-04 08:00')
+  const dinner = blank('Together', { title: 'Dinner', date: '2027-01-05', start: '20:00', end: '21:00', remind: '30' })
+  s.sync('Mhmd', [dinner]); s.got()
+  s.sync('Mhmd', [toSheet(setOff(dinner, dinner.date, true))]); assert.deepEqual(s.texts(), ['Rimo: Mhmd cancelled Dinner | Tue 5 Jan at 8:00 PM'])
+  s.run('2027-01-05 22:00'); assert.deepEqual(s.texts(), [], 'nobody is reminded')
 }
 
 // ---- the morning brief

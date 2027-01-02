@@ -1,5 +1,7 @@
 // The phone's own copy of the events, and the changes that still have to reach the sheet.
 // Everything shows from the copy at once; the sheet catches up when there is signal.
+import { fromSheet, toSheet } from './events.js'
+
 const KEY = 'ourweek.events'
 const BATCH = 100   // changes sent in one go; the script takes at most 200
 
@@ -11,7 +13,7 @@ export function makeStore({ storage, send, signedOut = () => {} }) {
 
   const changed = () => {
     try { storage.setItem(KEY, JSON.stringify(state)) } catch { /* storage full or private mode: it still works until the page closes */ }
-    view = { events: Object.values(state.events), waiting: state.queue.length, problem, refused, synced: state.since, settings: state.settings }
+    view = { events: Object.values(state.events).map(fromSheet), waiting: state.queue.length, problem, refused, synced: state.since, settings: state.settings }
     watchers.forEach((fn) => fn())
   }
   changed()
@@ -60,9 +62,9 @@ export function makeStore({ storage, send, signedOut = () => {} }) {
   return {
     get: () => view,
     watch: (fn) => { watchers.add(fn); return () => watchers.delete(fn) },
-    put(e) { refused = 0; state.events[e.id] = { ...e }; queue({ ...e }); changed(); return sync() },
+    put(e) { refused = 0; const row = toSheet(e); state.events[e.id] = row; queue({ ...row }); changed(); return sync() },
     // several changes that belong together leave in one request
-    putAll(list) { refused = 0; list.forEach((e) => { state.events[e.id] = { ...e }; queue({ ...e }) }); changed(); return sync() },
+    putAll(list) { refused = 0; list.map(toSheet).forEach((e) => { state.events[e.id] = e; queue({ ...e }) }); changed(); return sync() },
     // part is { colors } or { notify }, each complete
     saveSettings(part) {
       const waiting = state.queue.find((o) => o.id === 'settings')

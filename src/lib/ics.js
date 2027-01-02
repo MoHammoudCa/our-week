@@ -151,7 +151,7 @@ export function writeIcs(events, { zone = 'Asia/Beirut', now = new Date() } = {}
   const bare = (d) => d.replace(/-/g, ''), stamp = now.toISOString().replace(/[-:]|\.\d+/g, '')
   const l = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Our week//EN', 'CALSCALE:GREGORIAN']
   for (const e of events) {
-    if (!e.date) continue
+    if (!e.date || (e.off && !e.repeat)) continue   // what was cancelled isn't exported
     const at = (d, t) => (t ? `;TZID=${zone}:${bare(d)}T${t.replace(':', '')}00` : `;VALUE=DATE:${bare(d)}`)
     // the first day has to be one it really falls on
     l.push('BEGIN:VEVENT', 'UID:' + e.id + '@our-week', 'DTSTAMP:' + stamp, 'DTSTART' + at(e.date, e.start), 'DTEND' + at(e.start ? e.date : addDays(e.endDate || e.date, 1), e.end), 'SUMMARY:' + esc(e.title))
@@ -159,7 +159,7 @@ export function writeIcs(events, { zone = 'Asia/Beirut', now = new Date() } = {}
       const freq = { daily: 'DAILY', weekly: 'WEEKLY', monthly: 'MONTHLY', '3months': 'MONTHLY;INTERVAL=3', '6months': 'MONTHLY;INTERVAL=6', yearly: 'YEARLY' }[e.repeat]
       const byday = e.repeat === 'weekly' && e.days ? ';BYDAY=' + e.days.split(',').map((d) => DAYS[d]).join(',') : ''
       l.push(`RRULE:FREQ=${freq}${byday}${e.until ? ';UNTIL=' + (e.start ? new Date(instant({ date: e.until, time: '23:59' }, zone)).toISOString().replace(/[-:]|\.\d+/g, '') : bare(e.until)) : ''}`)
-      for (const d of e.skip ? e.skip.split(',') : []) l.push('EXDATE' + at(d, e.start))
+      for (const d of [e.skip, e.off].filter(Boolean).join(',').split(',').filter(Boolean)) l.push('EXDATE' + at(d, e.start))
     }
     if (e.place) l.push('LOCATION:' + esc(e.place))
     l.push('DESCRIPTION:' + esc([e.note, 'For: ' + e.who].filter(Boolean).join('\n')), 'END:VEVENT')

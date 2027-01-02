@@ -3,7 +3,7 @@ import { allReminders, dateWords, repeatWords, when } from './lib/words.js'
 import { KINDS, nextDue } from './lib/keep.js'
 import { answered, costAt } from './lib/linking.js'
 import { placeOf, useLinks } from './links.js'
-import { today } from './lib/events.js'
+import { canCancel, isOff, today } from './lib/events.js'
 import { Icon, Name, Round, Sheet, tone, toneOf } from './ui.jsx'
 
 function Line({ icon, children }) {
@@ -12,12 +12,13 @@ function Line({ icon, children }) {
 
 /**
  * One event, or one day of a repeating one. `date` is the day that was tapped.
- * act(what, scope): what is 'edit', 'delete', 'again' or 'done'; scope is 'one', 'after' or 'all' for a repeating event.
+ * act(what, scope): what is 'edit', 'delete', 'again', 'off' (cancelled, or back on) or 'done'; scope is 'one', 'after' or 'all' for a repeating event.
  */
 export default function EventPage({ e, date, act, onClose }) {
   const links = useLinks()
   const place = placeOf(e), cost = links.on.cost && e.place && !e.kind ? costAt(place?.name || e.place, links) : null
-  const been = links.on.visits && place && date && !e.kind && date <= today()
+  const off = isOff(e, date)
+  const been = links.on.visits && !off && place && date && !e.kind && date <= today()
   const there = been && links.visits.some((v) => v.placeId === place.id && v.date === date)
   const due = e.kind && e.kind !== 'gift' ? nextDue(e, today()) : ''
   const [asking, setAsking] = useState('')   // 'edit' or 'delete', while we ask which days are meant
@@ -37,7 +38,8 @@ export default function EventPage({ e, date, act, onClose }) {
       <main className="page stack">
         <div className="col" style={{ gap: 8 }}>
           <span className="tag" style={{ background: t.soft, color: t.ink, alignSelf: 'flex-start' }}>{e.who}</span>
-          <h1 style={{ fontSize: 30 }}>{e.title}</h1>
+          <h1 className={off ? 'struck' : undefined} style={{ fontSize: 30 }}>{e.title}</h1>
+          {off && <p className="strong">Cancelled</p>}
           {e.kind && <p className="muted" style={e.kind === 'birthday' ? { color: toneOf(e).ink, fontWeight: 700 } : undefined}>{e.kind === 'gift' ? 'Gift idea' + (e.for ? ' for ' + e.for : '') : KINDS[e.kind]?.name}</p>}
         </div>
         <div className="card rows">
@@ -46,7 +48,7 @@ export default function EventPage({ e, date, act, onClose }) {
             : e.kind !== 'gift' && <Line icon="mark"><span className="strong">No date yet</span></Line>}
           {e.repeat && <Line icon="repeat"><span>{repeatWords(e)}</span></Line>}
           {e.place && <Line icon="pin"><span>{e.place}</span></Line>}
-          {e.date && <Line icon="bell"><span>{allReminders(e)}</span></Line>}
+          {e.date && !off && <Line icon="bell"><span>{allReminders(e)}</span></Line>}
           {e.note && <Line icon="note"><span className="pre">{e.note}</span></Line>}
         </div>
         {place && (place.phone || place.maps) && (
@@ -67,6 +69,7 @@ export default function EventPage({ e, date, act, onClose }) {
         {e.kind && e.kind !== 'gift' ? null : e.date
           ? <button type="button" className="btn" onClick={() => act('again', 'all')}><Icon name="copy" />Do this again</button>
           : <button type="button" className="btn main" onClick={() => act('done', 'all')}><Icon name="check" />{e.done ? 'Not done after all' : e.kind === 'gift' ? 'Got it' : 'Mark as done'}</button>}
+        {(off || canCancel(e, date)) && <button type="button" className="btn" onClick={() => act('off')}><Icon name={off ? 'check' : 'x'} />{off ? 'Not cancelled after all' : e.repeat ? `Cancel only ${dateWords(date, true)}` : 'Mark as cancelled'}</button>}
         <p className="small muted center">{e.by ? <>Added by <Name who={e.by} /></> : 'Not saved to the sheet yet'}</p>
       </main>
 

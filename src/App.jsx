@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { people, sheetUrl } from './config.js'
 import { call, keep, say, session } from './api.js'
 import { habits as habitsOf, store, useCalendar, whenSignedOut } from './data.js'
-import { addDays, blank, day, endBefore, newId, today, without } from './lib/events.js'
+import { addDays, blank, day, endBefore, isOff, newId, setOff, today, without } from './lib/events.js'
 import { tickOff } from './lib/keep.js'
 import { answer, toAsk } from './lib/linking.js'
 import { key } from './lib/quick.js'
@@ -157,13 +157,14 @@ function Inside({ onSignOut, signOut }) {
   }
 
   function act(e, date, what, scope) {
-    const single = { repeat: '', days: '', until: '', skip: '' }
+    const single = { repeat: '', days: '', until: '', skip: '', off: '' }
     if (what === 'edit') {
       const draft = scope === 'one' ? { ...e, ...single, date } : scope === 'after' ? { ...e, date } : { ...e }
       show({ kind: e.kind ? 'keep' : 'form', heading: 'Change it', draft, once: scope === 'one', save: (out) => {
         if (scope === 'one') store.putAll([without(e, date), { ...out, ...single, id: newId(), went: '' }])
-        else if (scope === 'after') store.putAll([endBefore(e, date), { ...out, id: newId(), skip: out.repeat ? e.skip.split(',').filter((d) => d > out.date).join(',') : '', went: '' }])
-        else store.put(out)
+        else if (scope === 'after') store.putAll([endBefore(e, date), { ...out, id: newId(), skip: out.repeat ? e.skip.split(',').filter((d) => d > out.date).join(',') : '', off: out.repeat ? (e.off || '').split(',').filter((d) => d > out.date).join(',') : '', went: '' }])
+        // a cancelled event that gets a new day is on again
+        else store.put(out.repeat === e.repeat && (e.repeat || out.date === e.date) ? out : { ...out, off: '' })
         back(2)
         say('Saved')
       } })
@@ -179,6 +180,11 @@ function Inside({ onSignOut, signOut }) {
       store.put(tickOff(e, today()))
       back()
       say(e.done ? 'Back on the list' : 'Done', () => store.put(e))
+    } else if (what === 'off') {
+      const on = isOff(e, date)
+      store.put(setOff(e, date, !on))
+      back()
+      say(on ? 'Back on' : 'Cancelled', () => store.put(e))
     } else if (what === 'stayed') {
       store.put(answer(e, date, false))
       say('Noted', () => store.put(e))
@@ -194,7 +200,7 @@ function Inside({ onSignOut, signOut }) {
   function findOld(item) {
     const k = key(item.title), now = today()
     const match = (e) => { const t = key(e.title); return t === k || (k.length >= 4 && (t.startsWith(k) || k.startsWith(t))) }
-    return calendar.events.filter((e) => e.date && !e.kind && match(e) && (e.repeat ? !e.until || e.until >= now : e.date >= now)).sort((a, b) => a.date.localeCompare(b.date))[0]
+    return calendar.events.filter((e) => e.date && !e.kind && match(e) && (e.repeat ? !e.until || e.until >= now : e.date >= now && !e.off)).sort((a, b) => a.date.localeCompare(b.date))[0]
   }
   function moveOld(e, item) {
     const length = e.start ? minutes(e.end) - minutes(e.start) : 60
@@ -205,7 +211,7 @@ function Inside({ onSignOut, signOut }) {
     if (!e.repeat) out = [{ ...e, ...time, date: item.date, ...(item.repeat ? { repeat: item.repeat, days: item.days.join(','), until: item.until } : {}) }]
     else {
       // the days that have passed stay as they were; from now on it's on the new day
-      const next = { ...e, ...time, id: newId(), skip: '', date: item.date, repeat: item.repeat || e.repeat, days: (item.repeat || e.repeat) === 'weekly' ? (item.days.length ? item.days.join(',') : String(day(item.date).getDay())) : '' }
+      const next = { ...e, ...time, id: newId(), skip: '', off: '', date: item.date, repeat: item.repeat || e.repeat, days: (item.repeat || e.repeat) === 'weekly' ? (item.days.length ? item.days.join(',') : String(day(item.date).getDay())) : '' }
       if (next.until && next.until < next.date) next.until = ''
       out = e.date >= today() ? [{ ...next, id: e.id }] : [endBefore(e, today()), next]
     }

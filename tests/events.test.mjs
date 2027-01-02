@@ -2,8 +2,9 @@
 import assert from 'node:assert/strict'
 import { fakeGoogle } from './fake-google.mjs'
 import { makeStore } from '../src/lib/store.js'
-import { addDays, blank, copyTo, days, endBefore, fallsOn, fromLine, without } from '../src/lib/events.js'
+import { addDays, blank, canCancel, copyTo, days, endBefore, fallsOn, fromLine, fromSheet, isOff, setOff, toSheet, without } from '../src/lib/events.js'
 import { parse } from '../src/lib/quick.js'
+import { writeIcs } from '../src/lib/ics.js'
 
 const g = fakeGoogle()
 g.props.set('password', 'sahlab-with-cinnamon')
@@ -193,3 +194,28 @@ for (const line of ['Add inmind every tuesday 2-5 and friday 9:30-12:30 of this 
 }
 
 console.log('event checks passed')
+
+// ---- cancelled: crossed out in the app, left out by the script ----
+{
+  const sheet = (e) => { const { refused, events } = sync(mhmd, [toSheet(e)], r.at); assert.deepEqual(refused, [], 'the script takes it as it is'); return events.find((x) => x.id === e.id) }
+  const same = (a, b, why) => { for (const k of Object.keys(blank('Mhmd'))) assert.equal(a[k], b[k], `${why}: ${k}`) }
+  const meal = blank('Together', { id: 'off-00001', title: 'Dinner', date: '2027-03-05', start: '20:00', end: '21:00', went: '2027-03-01y' })
+  const trip = blank('Together', { id: 'off-00002', title: 'Chalet', date: '2027-03-26', endDate: '2027-03-29' })
+  const film = blank('Together', { id: 'off-00003', title: 'Film', date: '2027-03-04', start: '21:00', end: '23:00', repeat: 'weekly', days: '4', skip: '2027-03-11' })
+  for (const [e, date] of [[meal, '2027-03-05'], [trip, '2027-03-27'], [film, '2027-03-18']]) {
+    const off = setOff(e, date, true), row = sheet(off), back = fromSheet(row)
+    assert.ok(!fallsOn(row, date), e.title + ': not in the sheet on that day, so no reminder and not in a widget')
+    same(back, off, e.title)
+    assert.ok(isOff(back, date) && fallsOn(back, date), 'in the app it is still there')
+    same(fromSheet(sheet(setOff(back, date, false))), e, e.title + ' put back')
+  }
+  const two = fromSheet(toSheet(setOff(film, '2027-03-18', true)))
+  assert.ok(!isOff(two, '2027-03-25'), 'the other days are on')
+  const gone = fromSheet(toSheet(without(two, '2027-03-18')))
+  assert.ok(!fallsOn(gone, '2027-03-18') && !gone.off, 'a cancelled day can be deleted')
+  const stayed = fromSheet(toSheet(without({ ...film, went: '2027-03-04n' }, '2027-03-04')))
+  assert.ok(!stayed.off && !fallsOn(stayed, '2027-03-04'), 'deleting a day you did not go to is not cancelling it')
+  assert.ok(canCancel(meal, '2027-03-05') && !canCancel({ ...meal, kind: 'renewal' }, '2027-03-05') && !canCancel(film, '2027-03-05'))
+  assert.ok(!canCancel({ ...trip, endDate: '2028-01-01' }, '2027-03-27'))
+  assert.ok(!writeIcs([setOff(meal, '', true)]).includes('BEGIN:VEVENT') && writeIcs([two]).includes('EXDATE;TZID=Asia/Beirut:20270318'))
+}

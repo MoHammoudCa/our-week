@@ -1,5 +1,5 @@
 // What the links to Our places and Money work out, apart from talking to them, so it can be tested on its own.
-import { addDays, day, fallsOn, TOGETHER } from './events.js'
+import { addDays, day, fallsOn, isOff, TOGETHER } from './events.js'
 
 const squash = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]/g, '')
 // the same place whatever the spaces, capitals and punctuation, or the start of a name when only one begins like that
@@ -26,7 +26,7 @@ export function toAsk(events, links, today, now) {
   for (let i = 0; i <= 7; i++) {
     const date = addDays(today, -i)
     for (const e of events) {
-      if (e.who !== TOGETHER || !e.place || e.kind || !fallsOn(e, date) || answered(e, date) || (i === 0 && (!e.start || e.end > now))) continue
+      if (e.who !== TOGETHER || !e.place || e.kind || !fallsOn(e, date) || isOff(e, date) || answered(e, date) || (i === 0 && (!e.start || e.end > now))) continue
       const place = matchPlace(e.place, links.places)
       if (place && !links.visits.some((v) => v.placeId === place.id && v.date === date)) out.push({ e, date, place })
     }

@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { addDays, day, days, today, TOGETHER } from './lib/events.js'
+import { addDays, day, days, isOff, today, TOGETHER } from './lib/events.js'
 import { KINDS } from './lib/keep.js'
 import { clock, dateWords, dayName, dayNumber, fromMinutes, minutes, monthWords, shortDate, WEEK, weekday, when } from './lib/words.js'
 import { people } from './config.js'
 import { Icon, Name, Pills, Round, tone, toneOf, WHO } from './ui.jsx'
 
+const struck = (e, date) => (isOff(e, date) ? ' off' : '')
+
 export function Row({ e, date, open }) {
   return (
-    <button type="button" className="event" onClick={() => open(e, date)}>
+    <button type="button" className={'event' + struck(e, date)} onClick={() => open(e, date)}>
       <span className="bar" style={{ background: toneOf(e).color }} />
       <span className="col grow">
         <span className="title">{e.title}</span>
-        <span className="small muted">{!date ? (e.kind === 'gift' ? 'Gift idea' : 'No date yet') : e.kind ? KINDS[e.kind]?.name : when(e)} · <Name who={e.who} />{e.place && !e.title.toLowerCase().includes(e.place.toLowerCase()) ? ' · ' + e.place : ''}</span>
+        <span className="small muted">{isOff(e, date) ? 'Cancelled · ' : ''}{!date ? (e.kind === 'gift' ? 'Gift idea' : 'No date yet') : e.kind ? KINDS[e.kind]?.name : when(e)} · <Name who={e.who} />{e.place && !e.title.toLowerCase().includes(e.place.toLowerCase()) ? ' · ' + e.place : ''}</span>
       </span>
     </button>
   )
@@ -108,7 +110,7 @@ function Day({ date, events, open, addAt }) {
             const width = e.who === TOGETHER ? 100 : 50
             return (
               <button
-                key={e.id} type="button" className="block" onClick={() => open(e, date)}
+                key={e.id} type="button" className={'block' + struck(e, date)} onClick={() => open(e, date)}
                 style={{ top, height, left: `calc(${left}% + ${clash * 14}px)`, width: `calc(${width}% - ${clash * 14 + 4}px)`, background: t.soft, color: t.ink, borderColor: t.color }}
               >
                 <b>{e.title}</b>
@@ -148,7 +150,7 @@ function Week({ list, open, addAt, goDay }) {
           <span className="tiny">All day</span>
           {list.map((d) => (
             <div key={d.date} className="col">
-              {d.events.filter((e) => !e.start).map((e) => <button key={e.id} type="button" className="mini" style={{ background: toneOf(e).soft, color: toneOf(e).ink }} onClick={() => open(e, d.date)}>{e.title}</button>)}
+              {d.events.filter((e) => !e.start).map((e) => <button key={e.id} type="button" className={'mini' + struck(e, d.date)} style={{ background: toneOf(e).soft, color: toneOf(e).ink }} onClick={() => open(e, d.date)}>{e.title}</button>)}
             </div>
           ))}
         </div>
@@ -163,7 +165,7 @@ function Week({ list, open, addAt, goDay }) {
               {timed.map((e, i) => {
                 const clash = timed.filter((o, j) => j < i && o.start < e.end && e.start < o.end).length, t = toneOf(e)
                 return (
-                  <button key={e.id} type="button" className="mini block-mini" onClick={() => open(e, d.date)} aria-label={`${e.title}, ${when(e)}, ${e.who}`}
+                  <button key={e.id} type="button" className={'mini block-mini' + struck(e, d.date)} onClick={() => open(e, d.date)} aria-label={`${e.title}, ${isOff(e, d.date) ? 'cancelled, ' : ''}${when(e)}, ${e.who}`}
                     style={{ top: (minutes(e.start) - first * 60) * SMALL / 60, height: Math.max(20, (minutes(e.end) - minutes(e.start)) * SMALL / 60 - 2), left: 1 + clash * 8, background: t.soft, color: t.ink, borderColor: t.color }}>{e.title}</button>
                 )
               })}
@@ -183,11 +185,12 @@ function Month({ list, month, date, pick, open, addAt }) {
       <div className="card month">
         {WEEK.map((n) => <span key={n} className="tiny center">{dayName(n)[0]}</span>)}
         {list.map((d) => {
-          const words = d.events.length === 0 ? 'nothing' : d.events.length === 1 ? '1 thing' : `${d.events.length} things`
+          const on = d.events.filter((e) => !isOff(e, d.date))
+          const words = on.length === 0 ? 'nothing' : on.length === 1 ? '1 thing' : `${on.length} things`
           return (
             <button key={d.date} type="button" className={(d.date.slice(0, 7) === month ? '' : 'other') + (d.date === now ? ' now' : '')} aria-pressed={d.date === date} aria-label={`${dateWords(d.date, true)}, ${words}`} onClick={() => pick(d.date)}>
               <b>{dayNumber(d.date)}</b>
-              <span className="dots">{d.events.slice(0, 4).map((e) => <i key={e.id} style={{ background: toneOf(e).color }} />)}</span>
+              <span className="dots">{on.slice(0, 4).map((e) => <i key={e.id} style={{ background: toneOf(e).color }} />)}</span>
             </button>
           )
         })}
